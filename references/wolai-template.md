@@ -53,12 +53,13 @@ Use this template in **Phase 1** to generate the illustrated reading draft (embe
 1. ...
 2. ...
 
-## Q3. 实验到底证明了什么？（Evidence & Results）
+## Q3. 核心证据到底证明了什么？（Evidence & Support）
+*(实验类论文用定量表 + 消融核查；理论 / 综述 / 系统类论文改用核心定理假设、边界条件或架构权衡)*
 | 评估维度 | 代表设定 | 原基线 | 本文方法 | 关键结论 |
 | :--- | :--- | :---: | :---: | :--- |
 | ... | ... | ... | ... | ... |
 
-> **⚠️ 消融与证据核查**：<Ablation verification + any reporting gaps/inconsistencies>
+> **⚠️ 证据与严谨性核查**：<Ablation verification, proof assumptions, or any reporting gaps/inconsistencies>
 
 ## Q4. 核心假设与设计是否必要？（Assumptions & Necessity）
 - （整合多轮对话中对“是否必要 / 边界条件”的深入讨论）

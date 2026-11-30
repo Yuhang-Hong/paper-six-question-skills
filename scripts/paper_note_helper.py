@@ -2,13 +2,16 @@
 """Cross-platform helper utility for the paper-six-questions skill (macOS / Linux / Windows).
 
 Subcommands:
-  locate   Find a local PDF under one or more paper root directories. Weak filename
-           matches are verified against the PDF's first page before being trusted.
+  locate   Find a local PDF under one or more paper root directories. Exact arXiv
+           versions are boundary-checked (v2 != v20, v2 != v1) and weak filename
+           matches are verified against page 1 before being trusted.
   inspect  Print page pixel dimensions and bounding boxes for Figure/Table/heading cues,
-           and (optionally) render a full-page PNG whose pixels match the crop coordinates.
+           and (optionally) render a full-page PNG whose pixels match crop coordinates.
   crop     Crop figures from a PDF into PNGs using Poppler (pdftoppm) or PyMuPDF (fitz).
   pack     Convert a Markdown note + referenced images into a wolai-ready .zip archive
-           using relative ./assets/ paths. Fails loudly if any referenced image is missing.
+           using relative ./assets/ paths. Strictly restricts images to the note/assets
+           directories, ignores code blocks, supports reference-style images and
+           parenthesized filenames, and fails loudly if any image is missing or refused.
 
 Dependencies:
   - Python 3.9+ stdlib only.
@@ -56,6 +59,8 @@ DEFAULT_CANDIDATE_ROOTS = [
     "~/Documents",
     "~/Desktop",
 ]
+
+ALLOWED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"}
 
 
 def find_binary(name: str, extra_candidates: list[str] | None = None) -> str | None:
@@ -211,26 +216,77 @@ def normalize_text(s: str) -> str:
     return re.sub(r"\s+", " ", s)
 
 
-def page1_matches(text: str, base_id: str, tokens: list[str], version: str = "") -> bool:
-    """True if page-1 text contains the arXiv ID (exact version if given) or most title tokens."""
-    if not text:
-        return False
-    norm = normalize_text(text)
-    if base_id:
-        needle = base_id + version if version else base_id
-        if needle in norm:
-            return True
-    if tokens:
-        hits = sum(1 for t in tokens if t in norm)
-        return hits >= max(2, min(3, len(tokens))) and hits / len(tokens) >= 0.6
-    return False
-
-
 def parse_arxiv(raw: str) -> tuple[str, str]:
     """Return (base_id, version) where version is '' or like 'v2'."""
     raw = raw.strip().lower()
+    raw = re.sub(r"^arxiv:", "", raw)
     m = re.match(r"^(.*?)(v\d+)?$", raw)
     return (m.group(1) if m else raw, (m.group(2) or "") if m else "")
+
+
+def contains_arxiv_exact(text: str, base_id: str, version: str = "") -> bool:
+    """Boundary-safe arXiv match: v2 does NOT match v20, and base_id does not glue to extra digits."""
+    if not base_id:
+        return False
+    if version:
+        pat = rf"(?<![0-9a-z]){re.escape(base_id + version)}(?!\d)"
+    else:
+        pat = rf"(?<![0-9a-z]){re.escape(base_id)}(?![\d.])"
+    return re.search(pat, text, flags=re.IGNORECASE) is not None
+
+
+def extract_arxiv_versions(text: str, base_id: str) -> set[str]:
+    """Extract all explicit version tags (e.g. {'v1', 'v20'}) attached to base_id in text."""
+    if not base_id:
+        return set()
+    pat = rf"(?<![0-9a-z]){re.escape(base_id)}(v\d+)(?!\d)"
+    return {m.group(1).lower() for m in re.finditer(pat, text, flags=re.IGNORECASE)}
+
+
+def title_tokens_match(norm_text: str, tokens: list[str]) -> bool:
+    if not tokens:
+        return False
+    hits = sum(1 for t in tokens if t in norm_text)
+    return hits >= max(2, min(3, len(tokens))) and hits / len(tokens) >= 0.6
+
+
+def verify_candidate(
+    pdf: pathlib.Path,
+    page1_text: str,
+    base_id: str,
+    version: str,
+    tokens: list[str],
+) -> str:
+    """Classify a candidate PDF as 'exact', 'weak', or 'none'.
+
+    When an explicit arXiv version (e.g. v2) is requested:
+      - Only a confirmed exact version match (boundary-safe, v2 != v20) returns 'exact'.
+      - A conflicting version (e.g. v1 or v20) or an unverified title-only match returns 'weak'
+        and NEVER gets promoted to 'exact' by matching the same title.
+    """
+    norm = normalize_text(page1_text) if page1_text else ""
+    fname = pdf.name.lower()
+
+    if base_id and version:
+        found_versions = extract_arxiv_versions(fname, base_id) | extract_arxiv_versions(norm, base_id)
+        if version in found_versions:
+            return "exact"
+        if found_versions:
+            return "weak"
+        if contains_arxiv_exact(fname, base_id) or contains_arxiv_exact(norm, base_id):
+            return "weak"
+        if norm and title_tokens_match(norm, tokens):
+            return "weak"
+        return "none"
+
+    if base_id:
+        if contains_arxiv_exact(fname, base_id) or contains_arxiv_exact(norm, base_id):
+            return "exact"
+
+    if norm and title_tokens_match(norm, tokens):
+        return "exact"
+
+    return "none"
 
 
 def cmd_locate(args: argparse.Namespace) -> int:
@@ -247,23 +303,29 @@ def cmd_locate(args: argparse.Namespace) -> int:
     tokens = tokenize_query(args.query) if args.query else []
     pdftotext_bin = get_pdftotext()
     have_text_backend = bool(pdftotext_bin) or try_import_fitz() is not None
+    page1_cache: dict[pathlib.Path, str] = {}
 
-    # Tier 1: arXiv ID in filename. A requested version must match exactly (v2 != v1).
+    def get_page1(p: pathlib.Path) -> str:
+        if p not in page1_cache:
+            page1_cache[p] = extract_first_page_text(p, pdftotext_bin) if have_text_backend else ""
+        return page1_cache[p]
+
+    # Tier 1: arXiv ID in filename (boundary-safe; requested version must match exactly).
     if base_id:
-        by_id = [p for p in all_pdfs if base_id in p.name.lower()]
+        by_id = [p for p in all_pdfs if contains_arxiv_exact(p.name, base_id)]
         if version:
-            exact = [p for p in by_id if (base_id + version) in p.name.lower()]
+            exact = [p for p in by_id if contains_arxiv_exact(p.name, base_id, version)]
             candidates.extend(exact)
             if not exact and by_id:
                 print(
-                    f"WARNING: no file matches version {version}; other versions of {base_id} exist.",
+                    f"WARNING: no filename matches exact version {version}; other versions of {base_id} exist.",
                     file=sys.stderr,
                 )
                 weak.extend(by_id)
         else:
             candidates.extend(by_id)
 
-    # Tier 2: title keywords in filename are only WEAK evidence; verify against page 1.
+    # Tier 2: title keywords in filename are weak until verified against page 1.
     if not candidates and tokens:
         scored: list[tuple[int, float, int, pathlib.Path]] = []
         for p in all_pdfs:
@@ -274,17 +336,18 @@ def cmd_locate(args: argparse.Namespace) -> int:
         scored.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
         name_hits = [p for _, _, _, p in scored[:10]]
         if have_text_backend:
-            verified = [
-                p for p in name_hits
-                if page1_matches(extract_first_page_text(p, pdftotext_bin), base_id, tokens, version)
-            ]
-            candidates.extend(verified[:5])
-            weak.extend(p for p in name_hits if p not in verified)
+            for p in name_hits:
+                status = verify_candidate(p, get_page1(p), base_id, version, tokens)
+                if status == "exact":
+                    candidates.append(p)
+                else:
+                    weak.append(p)
+            candidates = candidates[:5]
         else:
             weak.extend(name_hits)
 
     # Tier 3: OS-native fast index search (macOS Spotlight / Windows Everything CLI)
-    query_str = base_id or (args.query.strip() if args.query else "")
+    query_str = (base_id + version) if base_id else (args.query.strip() if args.query else "")
     if not candidates and query_str:
         sys_name = platform.system()
         found_idx: list[pathlib.Path] = []
@@ -323,23 +386,34 @@ def cmd_locate(args: argparse.Namespace) -> int:
                     except Exception:
                         pass
         for p in found_idx:
-            if not have_text_backend or page1_matches(
-                extract_first_page_text(p, pdftotext_bin), base_id, tokens, version
-            ):
+            if have_text_backend:
+                status = verify_candidate(p, get_page1(p), base_id, version, tokens)
+                if status == "exact":
+                    candidates.append(p)
+                elif status == "weak":
+                    weak.append(p)
+            elif not version or contains_arxiv_exact(p.name, base_id, version):
                 candidates.append(p)
+            else:
+                weak.append(p)
 
     # Tier 4: page-1 content scan of recent PDFs (handles renamed PDFs without any OS index)
     if not candidates and (base_id or tokens) and args.max_scan > 0 and have_text_backend:
         recent_pdfs = sorted(all_pdfs, key=safe_mtime, reverse=True)[: args.max_scan]
         content_hits: list[tuple[int, float, pathlib.Path]] = []
         for p in recent_pdfs:
-            text = extract_first_page_text(p, pdftotext_bin)
-            if not page1_matches(text, base_id, tokens, version):
-                continue
-            norm = normalize_text(text)
-            needle = base_id + version if version else base_id
-            score = 1000 if (base_id and needle in norm) else sum(1 for t in tokens if t in norm)
-            content_hits.append((score, safe_mtime(p), p))
+            text = get_page1(p)
+            status = verify_candidate(p, text, base_id, version, tokens)
+            if status == "exact":
+                norm = normalize_text(text)
+                score = (
+                    1000
+                    if (base_id and contains_arxiv_exact(norm, base_id, version))
+                    else sum(1 for t in tokens if t in norm)
+                )
+                content_hits.append((score, safe_mtime(p), p))
+            elif status == "weak":
+                weak.append(p)
         content_hits.sort(key=lambda x: (x[0], x[1]), reverse=True)
         candidates.extend(p for _, _, p in content_hits[:5])
 
@@ -365,7 +439,7 @@ def cmd_locate(args: argparse.Namespace) -> int:
     weak_unique = dedupe(weak)
     if weak_unique:
         print(
-            "WARNING: only WEAK (unverified) matches; confirm with the user before using them.",
+            "WARNING: only WEAK (unverified or different-version) matches; confirm with the user before using them.",
             file=sys.stderr,
         )
         for p in weak_unique[:5]:
@@ -392,8 +466,10 @@ def render_page_png(pdf: pathlib.Path, page: int, dpi: int, out_png: pathlib.Pat
     if pdftoppm_bin:
         prefix = out_png.with_suffix("")
         subprocess.check_call(
-            [pdftoppm_bin, "-png", "-r", str(dpi), "-f", str(page), "-l", str(page),
-             "-singlefile", str(pdf), str(prefix)]
+            [
+                pdftoppm_bin, "-png", "-r", str(dpi), "-f", str(page), "-l", str(page),
+                "-singlefile", str(pdf), str(prefix),
+            ]
         )
         return out_png.exists()
     fitz = try_import_fitz()
@@ -440,9 +516,8 @@ def cmd_inspect(args: argparse.Namespace) -> int:
                 else:
                     iw, ih = round(pw_pt * dpi / 72.0), round(ph_pt * dpi / 72.0)
                 sx, sy = iw / pw_pt, ih / ph_pt
-                # pdftotext -bbox quirk on /Rotate 90|270 pages: the <page> size is the UNROTATED
-                # size, but word boxes are already in the ROTATED frame. Detect via aspect ratio
-                # and scale with the swapped (rotated) page size.
+                # pdftotext -bbox quirk on /Rotate 90|270 pages: <page> size is UNROTATED,
+                # while word boxes are already in the ROTATED frame.
                 if rendered and abs(iw / ih - pw_pt / ph_pt) > 0.02:
                     sx, sy = iw / ph_pt, ih / pw_pt
                     print(
@@ -473,25 +548,33 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         fitz = try_import_fitz()
         if fitz is not None:
             scale = dpi / 72.0
+            mat = fitz.Matrix(scale, scale)
             with fitz.open(str(pdf)) as doc:
                 for page in pages:
                     if page < 1 or page > len(doc):
                         continue
                     pg = doc[page - 1]
-                    rect = pg.rect  # already rotation-aware
-                    iw = round(rect.width * scale)
-                    ih = round(rect.height * scale)
+                    pix = pg.get_pixmap(matrix=mat, alpha=False)
+                    iw, ih = pix.width, pix.height
+                    rect = pg.rect  # rotation-aware visual rectangle
+                    sx = iw / rect.width if rect.width else scale
+                    sy = ih / rect.height if rect.height else scale
+                    rot_mat = pg.rotation_matrix
                     print(f"=== Page {page} ({iw}x{ih} px @ {dpi} DPI) ===")
                     if preview_dir:
+                        preview_dir.mkdir(parents=True, exist_ok=True)
                         png_path = preview_dir / f"page_{page}_preview.png"
-                        if render_page_png(pdf, page, dpi, png_path):
-                            print(f"  PREVIEW: {png_path}")
+                        pix.save(str(png_path))
+                        print(f"  PREVIEW: {png_path}")
+                    # PyMuPDF get_text("words") returns unrotated coordinates; multiply by
+                    # pg.rotation_matrix to align 1:1 with the rendered visual page pixels.
                     for x0, y0, x1, y1, word, *_ in pg.get_text("words"):
                         ltxt = word.lower()
                         if any(ltxt == k or ltxt.startswith(k) for k in keywords):
+                            r = fitz.Rect(x0, y0, x1, y1) * rot_mat
                             print(
-                                f"  {word:18s} px=({round(x0 * scale)},{round(y0 * scale)},"
-                                f"{round(x1 * scale)},{round(y1 * scale)})"
+                                f"  {word:18s} px=({round(r.x0 * sx)},{round(r.y0 * sy)},"
+                                f"{round(r.x1 * sx)},{round(r.y1 * sy)})"
                             )
             return 0
 
@@ -535,17 +618,27 @@ def cmd_crop(args: argparse.Namespace) -> int:
         scale = args.dpi / 72.0
         mat = fitz.Matrix(scale, scale)
         with fitz.open(str(pdf)) as doc:
+            page_pix_cache: dict[int, object] = {}
             for item in spec:
                 name = item["name"]
-                pg = doc[int(item["page"]) - 1]
-                x0 = float(item["x"]) / scale
-                y0 = float(item["y"]) / scale
-                x1 = x0 + float(item["w"]) / scale
-                y1 = y0 + float(item["h"]) / scale
-                clip = fitz.Rect(x0, y0, x1, y1) & pg.rect
-                pix = pg.get_pixmap(matrix=mat, clip=clip, alpha=False)
+                pno = int(item["page"])
+                if pno not in page_pix_cache:
+                    # Render the full visual page so crop pixel coordinates match inspect's
+                    # preview PNG 1:1 on every /Rotate angle (0/90/180/270).
+                    page_pix_cache[pno] = doc[pno - 1].get_pixmap(matrix=mat, alpha=False)
+                full_pix = page_pix_cache[pno]
+                x0 = int(round(float(item["x"])))
+                y0 = int(round(float(item["y"])))
+                x1 = x0 + int(round(float(item["w"])))
+                y1 = y0 + int(round(float(item["h"])))
+                sub_rect = fitz.IRect(x0, y0, x1, y1) & full_pix.irect
+                if sub_rect.is_empty:
+                    print(f"ERROR: Crop rectangle for '{name}' is outside page {pno}.", file=sys.stderr)
+                    return 1
+                crop_pix = fitz.Pixmap(full_pix.colorspace, sub_rect, full_pix.alpha)
+                crop_pix.copy(full_pix, sub_rect)
                 out_file = out_dir / f"{name}.png"
-                pix.save(str(out_file))
+                crop_pix.save(str(out_file))
                 print(f"CROPPED: {out_file} ({out_file.stat().st_size} bytes)")
         return 0
 
@@ -553,43 +646,232 @@ def cmd_crop(args: argparse.Namespace) -> int:
     return 1
 
 
-IMG_REF_RE = re.compile(r"!\[([^\]]*)\]\(([^)\n]*)\)")
+FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
+REF_DEF_RE = re.compile(r"^[ ]{0,3}\[([^\]]+)\]:[ \t]*(.+?)[ \t]*$")
+
+
+def normalize_ref_label(label: str) -> str:
+    return re.sub(r"\s+", " ", label.strip()).lower()
 
 
 def parse_img_target(raw: str) -> str:
-    """Extract the path from a Markdown image target: <path with spaces>, path "title", or bare path."""
+    """Extract the path from a Markdown link/image target: <path>, path "title", or bare path."""
     raw = raw.strip()
     if raw.startswith("<"):
         end = raw.find(">")
         if end != -1:
-            return raw[1:end]
+            return raw[1:end].strip()
     raw = re.sub(r"""\s+(?:"[^"]*"|'[^']*')\s*$""", "", raw)
-    return raw
+    return raw.strip()
+
+
+def collect_ref_definitions(md_text: str) -> dict[str, str]:
+    """Collect Markdown reference definitions [label]: target outside fenced code blocks."""
+    defs: dict[str, str] = {}
+    fence_char = ""
+    fence_len = 0
+    for line in md_text.splitlines():
+        if fence_char:
+            m_close = re.match(rf"^[ ]{{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line)
+            if m_close:
+                fence_char = ""
+                fence_len = 0
+            continue
+        m_open = FENCE_OPEN_RE.match(line)
+        if m_open:
+            fence_char = m_open.group(1)[0]
+            fence_len = len(m_open.group(1))
+            continue
+        m_def = REF_DEF_RE.match(line)
+        if m_def:
+            key = normalize_ref_label(m_def.group(1))
+            if key not in defs:
+                defs[key] = parse_img_target(m_def.group(2))
+    return defs
+
+
+def scan_bracket_text(text: str, start: int) -> tuple[str, int] | None:
+    """Scan balanced [...] starting at '['; returns (inner_text, index_after_closing_bracket)."""
+    if start >= len(text) or text[start] != "[":
+        return None
+    i = start + 1
+    depth = 1
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and i + 1 < len(text):
+            i += 2
+            continue
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return text[start + 1 : i], i + 1
+        elif ch == "\n":
+            return None
+        i += 1
+    return None
+
+
+def scan_paren_target(text: str, start: int) -> tuple[str, int] | None:
+    """Scan (...) starting at '(' supporting <angle brackets> and balanced parentheses like fig(2).png."""
+    if start >= len(text) or text[start] != "(":
+        return None
+    i = start + 1
+    while i < len(text) and text[i] in " \t":
+        i += 1
+    if i < len(text) and text[i] == "<":
+        end_angle = text.find(">", i + 1)
+        if end_angle == -1 or "\n" in text[i:end_angle]:
+            return None
+        j = end_angle + 1
+        while j < len(text) and text[j] != ")":
+            if text[j] == "\n":
+                return None
+            j += 1
+        if j >= len(text):
+            return None
+        return text[i + 1 : end_angle].strip(), j + 1
+
+    depth = 1
+    in_quote = ""
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and i + 1 < len(text):
+            i += 2
+            continue
+        if ch == "\n":
+            return None
+        if in_quote:
+            if ch == in_quote:
+                in_quote = ""
+        else:
+            if ch in ('"', "'"):
+                in_quote = ch
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    return parse_img_target(text[start + 1 : i]), i + 1
+        i += 1
+    return None
+
+
+def is_within_roots(path: pathlib.Path, allowed_roots: list[pathlib.Path]) -> bool:
+    for root in allowed_roots:
+        try:
+            if path.is_relative_to(root):
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def resolve_image(
-    ref: str, md_dir: pathlib.Path, assets_dir: pathlib.Path | None
-) -> pathlib.Path | None:
-    candidates: list[pathlib.Path] = []
-    for variant in {ref, urllib.parse.unquote(ref)}:
-        if variant.startswith("file://"):
-            variant = urllib.parse.unquote(urllib.parse.urlparse(variant).path)
-            if re.match(r"^/[A-Za-z]:/", variant):  # file:///C:/...
-                variant = variant[1:]
-        p = pathlib.Path(variant.replace("\\", "/")) if os.name == "nt" else pathlib.Path(variant)
+    ref: str,
+    md_dir: pathlib.Path,
+    assets_dir: pathlib.Path | None,
+    allowed_roots: list[pathlib.Path],
+) -> tuple[pathlib.Path | None, str | None]:
+    """Resolve a local image reference strictly within allowed_roots and ALLOWED_IMAGE_EXTS.
+
+    Returns (resolved_path, error_reason). error_reason is None on success, 'missing', or 'refused'.
+    """
+    seen_candidates: list[pathlib.Path] = []
+    for variant in (ref, urllib.parse.unquote(ref)):
+        v = variant
+        if v.startswith("file://"):
+            v = urllib.parse.unquote(urllib.parse.urlparse(v).path)
+            if re.match(r"^/[A-Za-z]:/", v):  # file:///C:/...
+                v = v[1:]
+        p = pathlib.Path(v.replace("\\", "/")) if os.name == "nt" else pathlib.Path(v)
         if p.is_absolute():
-            candidates.append(p)
+            seen_candidates.append(p)
         else:
-            candidates.append(md_dir / p)
-        if assets_dir:
-            candidates.append(assets_dir / p.name)
-    for c in candidates:
+            seen_candidates.append(md_dir / p)
+        if assets_dir and p.name and not p.is_absolute() and ".." not in p.parts:
+            seen_candidates.append(assets_dir / p.name)
+
+    found_outside = False
+    for cand in seen_candidates:
         try:
-            if c.is_file():
-                return c.resolve()
+            if not cand.is_file():
+                continue
+            rp = cand.resolve()
         except OSError:
             continue
-    return None
+        if not is_within_roots(rp, allowed_roots):
+            found_outside = True
+            continue
+        if rp.suffix.lower() not in ALLOWED_IMAGE_EXTS:
+            found_outside = True
+            continue
+        return rp, None
+
+    if found_outside:
+        return None, "refused"
+    return None, "missing"
+
+
+def process_markdown_line(
+    line: str,
+    ref_defs: dict[str, str],
+    rewrite_fn,
+) -> str:
+    """Rewrite inline and reference-style Markdown images on a line while skipping inline code spans."""
+    out: list[str] = []
+    i = 0
+    n = len(line)
+    while i < n:
+        ch = line[i]
+        # Skip inline code spans (`...` or ``...``)
+        if ch == "`":
+            j = i
+            while j < n and line[j] == "`":
+                j += 1
+            ticks = line[i:j]
+            end = line.find(ticks, j)
+            if end != -1:
+                out.append(line[i : end + len(ticks)])
+                i = end + len(ticks)
+                continue
+            out.append(ticks)
+            i = j
+            continue
+
+        # Image candidate: ![alt](target) or ![alt][ref] / ![alt][]
+        if ch == "!" and i + 1 < n and line[i + 1] == "[":
+            alt_res = scan_bracket_text(line, i + 1)
+            if alt_res is not None:
+                alt, after_alt = alt_res
+                if after_alt < n and line[after_alt] == "(":
+                    tgt_res = scan_paren_target(line, after_alt)
+                    if tgt_res is not None:
+                        target, after_tgt = tgt_res
+                        out.append(rewrite_fn(alt, target, line[i:after_tgt]))
+                        i = after_tgt
+                        continue
+                elif after_alt < n and line[after_alt] == "[":
+                    lbl_res = scan_bracket_text(line, after_alt)
+                    if lbl_res is not None:
+                        lbl, after_lbl = lbl_res
+                        key = normalize_ref_label(lbl if lbl.strip() else alt)
+                        if key in ref_defs:
+                            out.append(rewrite_fn(alt, ref_defs[key], line[i:after_lbl]))
+                            i = after_lbl
+                            continue
+                else:
+                    # Shortcut reference image: ![label] when [label]: ... exists
+                    key = normalize_ref_label(alt)
+                    if key in ref_defs:
+                        out.append(rewrite_fn(alt, ref_defs[key], line[i:after_alt]))
+                        i = after_alt
+                        continue
+
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def cmd_pack(args: argparse.Namespace) -> int:
@@ -598,36 +880,74 @@ def cmd_pack(args: argparse.Namespace) -> int:
     out_zip = pathlib.Path(args.out_zip).expanduser()
 
     md_text = md_path.read_text(encoding="utf-8")
-    md_dir = md_path.parent
+    md_dir = md_path.parent.resolve()
+    allowed_roots: list[pathlib.Path] = [md_dir]
+    if assets_dir and assets_dir.exists():
+        resolved_assets = assets_dir.resolve()
+        if resolved_assets not in allowed_roots:
+            allowed_roots.append(resolved_assets)
 
-    files: dict[str, pathlib.Path] = {}  # zip name -> source file
+    ref_defs = collect_ref_definitions(md_text)
+
+    files: dict[str, pathlib.Path] = {}  # zip filename -> source file
     missing: list[str] = []
+    refused: list[str] = []
 
-    def rewrite(match: re.Match) -> str:
-        alt, raw_target = match.group(1), match.group(2)
-        ref = parse_img_target(raw_target)
-        if re.match(r"^(https?:|data:)", ref, flags=re.IGNORECASE) or not ref:
-            return match.group(0)
-        src = resolve_image(ref, md_dir, assets_dir)
-        if src is None:
+    def rewrite_image(alt: str, ref: str, original: str) -> str:
+        if not ref or re.match(r"^(https?:|data:)", ref, flags=re.IGNORECASE):
+            return original
+        src, err = resolve_image(ref, md_dir, assets_dir, allowed_roots)
+        if err == "refused":
+            refused.append(ref)
+            return original
+        if err or src is None:
             missing.append(ref)
-            return match.group(0)
+            return original
         name = src.name
         if name in files and files[name] != src:
-            stem, suffix, i = src.stem, src.suffix, 2
-            while f"{stem}_{i}{suffix}" in files:
-                i += 1
-            name = f"{stem}_{i}{suffix}"
+            stem, suffix, idx = src.stem, src.suffix, 2
+            while f"{stem}_{idx}{suffix}" in files:
+                idx += 1
+            name = f"{stem}_{idx}{suffix}"
         files[name] = src
         return f"![{alt}](./assets/{urllib.parse.quote(name)})"
 
-    md_wolai = IMG_REF_RE.sub(rewrite, md_text)
+    # Rewrite line by line while preserving fenced code blocks untouched
+    rebuilt_lines: list[str] = []
+    fence_char = ""
+    fence_len = 0
+    for line in md_text.splitlines(keepends=True):
+        stripped = line.rstrip("\r\n")
+        if fence_char:
+            rebuilt_lines.append(line)
+            if re.match(rf"^[ ]{{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", stripped):
+                fence_char = ""
+                fence_len = 0
+            continue
+        m_open = FENCE_OPEN_RE.match(stripped)
+        if m_open:
+            fence_char = m_open.group(1)[0]
+            fence_len = len(m_open.group(1))
+            rebuilt_lines.append(line)
+            continue
+        ending = line[len(stripped) :]
+        rebuilt_lines.append(process_markdown_line(stripped, ref_defs, rewrite_image) + ending)
 
-    if missing:
-        print("ERROR: Referenced image(s) not found; ZIP NOT created:", file=sys.stderr)
-        for m in missing:
-            print(f"  - {m}", file=sys.stderr)
+    if refused or missing:
+        if refused:
+            print(
+                "ERROR: Refused image(s) outside allowed note/assets directories or unsupported type; ZIP NOT created:",
+                file=sys.stderr,
+            )
+            for r in refused:
+                print(f"  - {r}", file=sys.stderr)
+        if missing:
+            print("ERROR: Referenced image(s) not found; ZIP NOT created:", file=sys.stderr)
+            for m in missing:
+                print(f"  - {m}", file=sys.stderr)
         return 1
+
+    md_wolai = "".join(rebuilt_lines)
 
     # Convert GitHub-style alerts to clean standard blockquotes for wolai
     alert_map = {
@@ -665,7 +985,11 @@ def main() -> int:
         default=None,
         help="Paper root directory (repeatable, or OS path-separated; defaults to PAPER_ROOTS env or common folders)",
     )
-    p_loc.add_argument("--arxiv", default="", help="arXiv ID, e.g. 2301.00001v1 (a version is matched exactly)")
+    p_loc.add_argument(
+        "--arxiv",
+        default="",
+        help="arXiv ID, e.g. 2301.00001v1 (explicit versions are boundary-matched strictly)",
+    )
     p_loc.add_argument("--query", default="", help="Title keywords")
     p_loc.add_argument(
         "--max-scan",
