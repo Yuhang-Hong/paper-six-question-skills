@@ -1,22 +1,13 @@
 ---
 name: paper-six-questions
 description: >-
-  Two-phase illustrated critical reading and wolai note-generation framework for
-  academic papers using a 6-question workflow (Problem, Core Idea,
-  Evidence, Assumptions/Necessity, Limitations/Trade-offs, Takeaway/Next Steps).
-  In Phase 1 (first reading + multi-turn Q&A), it selectively crops only figures
-  that genuinely aid comprehension (0 to N figures), auto-locating the local PDF
-  when needed, and delivers an illustrated reading preview so the user can
-  understand the paper visually and ask follow-up questions—WITHOUT creating any
-  .zip file. In Phase 2 (triggered ONLY when the user asks to finalize/export,
-  e.g., "整理成笔记", "导出笔记", "生成wolai笔记", "定稿打包"), it merges all
-  multi-turn insights, reuses the cropped figures, updates the final note, and
-  writes a single wolai-ready .zip next to the original PDF.
-  Use when the user asks to read, dissect, or analyze a paper's problem, method,
-  pros/cons, necessity, or research value (e.g., "六问读论文", "3问速读",
-  "帮我拆解这篇论文", "分析这篇文章的问题/方法/优缺点", "找这篇论文的Idea和边界").
-  Do NOT use for full-text bilingual translation (use nature-reader) or formal
-  3-referee mock peer review reports (use nature-reviewer).
+  Illustrated critical paper reading with a 6-question framework (problem, core
+  idea, evidence, necessity, limitations, takeaway), multi-turn follow-up Q&A,
+  and a wolai-importable Markdown .zip exported only when the user explicitly
+  asks to finalize. Use for "六问读论文", "3问速读", "帮我拆解这篇论文",
+  "分析优缺点/局限", "找Idea和边界". Final export triggers: "整理成笔记",
+  "导出笔记", "生成wolai笔记", "定稿打包". Not for full-text bilingual
+  translation (nature-reader) or formal mock peer review (nature-reviewer).
 ---
 
 # Paper Six-Questions Critical Reader & wolai Note Builder
@@ -26,7 +17,8 @@ This skill follows a **Two-Phase Workflow**:
 2. **Phase 2 (Finalize & Export Single wolai `.zip`)**: Triggered **only** when the user explicitly asks to finalize/export; merges all multi-turn Q&A insights into the note, reuses any already-cropped figures, and writes a **single** wolai `.zip` next to the original PDF.
 
 - **Paper Root Directories (Cross-Platform)**: Configured via `--root` (repeatable) or the `PAPER_ROOTS` environment variable (`:`-separated on macOS/Linux, `;`-separated on Windows). When unset, the helper auto-detects existing common folders (`~/Papers`, `~/Zotero`, `~/Downloads`, `~/Documents`, `~/Desktop`).
-- **Helper Script**: `~/.agents/skills/paper-six-questions/scripts/paper_note_helper.py` ([scripts/paper_note_helper.py](./scripts/paper_note_helper.py)) — cross-platform (macOS / Linux / Windows), Python 3 stdlib only, auto-selecting **Poppler** (`pdftoppm` / `pdftotext`) or **PyMuPDF** (`fitz`) fallback. Invoke with `python3` (macOS/Linux; use `/opt/homebrew/bin/python3` if Apple Silicon system Python has arch mismatch) or `python` / `py -3` (Windows).
+- **`<SKILL_DIR>`**: the directory that contains this `SKILL.md` (wherever the skill is installed). Always build helper commands from it so a different installed copy is never invoked by mistake.
+- **Helper Script**: `<SKILL_DIR>/scripts/paper_note_helper.py` ([scripts/paper_note_helper.py](./scripts/paper_note_helper.py)) — cross-platform (macOS / Linux / Windows), Python 3 stdlib only, auto-selecting **Poppler** (`pdftoppm` / `pdftotext`) or **PyMuPDF** (`fitz`) fallback. Invoke with `python3` (macOS/Linux; use `/opt/homebrew/bin/python3` if Apple Silicon system Python has arch mismatch) or `python` / `py -3` (Windows).
 - **wolai Note Template**: [references/wolai-template.md](./references/wolai-template.md)
 - **Cross-Agent Working Directory (`<WorkDir>`)**:
   - In **Antigravity**: use `<ArtifactDir>` so the illustrated draft renders as an inline User-Facing Markdown Artifact preview.
@@ -61,20 +53,20 @@ Select based on the user's request (default to **Standard 6-Question Deep Read**
    - **Zero figures is completely valid**: If the paper has no figures that meaningfully aid comprehension, **skip PDF locating and cropping altogether** and deliver a clean text + table note.
 2. **Locate the local PDF (Cross-Platform 4-Tier Search)** *(only when at least one figure is worth cropping, or later in Phase 2 when locating `<orig_pdf_dir>` for ZIP output)*: If the user dragged the PDF as a chat attachment without giving a path, run the helper script using the arXiv ID (preferred) or title keywords. It searches across `--root` / `PAPER_ROOTS` / auto-detected folders via: (1) arXiv ID in filename → (2) title keywords in filename → (3) OS index (`mdfind` on macOS / `es.exe` Everything on Windows) → (4) cross-platform page-1 text scan of recent PDFs (handles renamed PDFs without any OS index):
    ```bash
-   python3 ~/.agents/skills/paper-six-questions/scripts/paper_note_helper.py locate \
+   python3 "<SKILL_DIR>/scripts/paper_note_helper.py" locate \
      --arxiv "<arxiv_id>" \
      --query "<title_keywords>"
    ```
-   *(Pass `--root "<dir>"` to target specific directories, or set `PAPER_ROOTS`. On Windows use `python` or `py -3`. In sandboxed agents, try sandboxed first; if blocked outside workspace, retry the single locate/copy step unsandboxed and copy the PDF into `<WorkDir>/scratch/` so inspection and cropping run sandboxed. Remember `<orig_pdf_dir>` for Phase 2.)*
+   *(Pass `--root "<dir>"` to target specific directories, or set `PAPER_ROOTS`. On Windows use `python` or `py -3`. Pass the full arXiv ID **with version** (e.g. `2505.08283v2`) when known: a version is matched exactly. Filename-only keyword hits are verified against the PDF's page 1. Exit code `0` = verified match; `3` = only `WEAK_MATCH` lines (unverified: **ask the user to confirm before cropping from them**); `2` = not found. In sandboxed agents, try sandboxed first; if blocked outside workspace, retry the single locate/copy step unsandboxed and copy the PDF into `<WorkDir>/scratch/` so inspection and cropping run sandboxed. Remember `<orig_pdf_dir>` for Phase 2.)*
 3. **Inspect & Crop ONLY the Selected Helpful Figures**:
-   - Run `inspect` at 250 DPI on only the needed pages to get pixel coordinates:
+   - Run `inspect` at 250 DPI on only the needed pages. `--preview-dir` also saves a full-page PNG (`page_<N>_preview.png`) at the same DPI, so its pixel coordinates equal the `crop` coordinates; open it (via `read_file`) to read the four edges of each figure directly instead of guessing from caption positions:
      ```bash
-     python3 ~/.agents/skills/paper-six-questions/scripts/paper_note_helper.py inspect \
-       --pdf "<scratch_pdf>" --pages "1,3" --dpi 250
+     python3 "<SKILL_DIR>/scripts/paper_note_helper.py" inspect \
+       --pdf "<scratch_pdf>" --pages "1,3" --dpi 250 --preview-dir "<WorkDir>/scratch/preview"
      ```
    - Write a JSON crop spec (`[{name, page, x, y, w, h}, ...]`) excluding redundant English figure captions, and run `crop` into `<WorkDir>/<short_name>_assets/`:
      ```bash
-     python3 ~/.agents/skills/paper-six-questions/scripts/paper_note_helper.py crop \
+     python3 "<SKILL_DIR>/scripts/paper_note_helper.py" crop \
        --pdf "<scratch_pdf>" --out-dir "<WorkDir>/<short_name>_assets" --spec "<spec_json>" --dpi 250
      ```
    - **Mandatory Visual Check**: Inspect **every** cropped PNG (via `read_file` or image viewer) to confirm zero clipping and crisp legibility. Re-crop any imperfect figure before delivering.
@@ -112,7 +104,7 @@ Read [references/wolai-template.md](./references/wolai-template.md) and draft th
 ### Step 2.2: Pack One Single wolai `.zip` Next to the Original PDF
 1. Run `pack` to rewrite absolute image paths (POSIX, Windows backslash, or `file://`) to `./assets/` and convert GitHub alerts to wolai-friendly blockquotes (handles 0-figure notes cleanly):
    ```bash
-   python3 ~/.agents/skills/paper-six-questions/scripts/paper_note_helper.py pack \
+   python3 "<SKILL_DIR>/scripts/paper_note_helper.py" pack \
      --md "<WorkDir>/<short_name>_paper_note.md" \
      --assets-dir "<WorkDir>/<short_name>_assets" \
      --out-zip "<WorkDir>/scratch/<short_name>_wolai.zip" \
