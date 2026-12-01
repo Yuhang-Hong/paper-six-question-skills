@@ -1,124 +1,168 @@
 # paper-six-questions
 
-> 面向学术论文的 **两阶段图文批判性精读 & wolai 笔记导出 Agent Skill**（支持 macOS / Linux / Windows，兼容 Antigravity、Claude Code、Codex、Cursor、Gemini CLI 等主流 Coding Agents）。
+![Agents](https://img.shields.io/badge/Agents-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Cursor%20%7C%20Gemini%20CLI-4F46E5)
+![Platform](https://img.shields.io/badge/OS-macOS%20%7C%20Linux%20%7C%20Windows-0EA5E9)
+![Python](https://img.shields.io/badge/Python-3%20Stdlib%20Only-10B981)
+![License](https://img.shields.io/badge/License-MIT-F59E0B)
+
+> **面向学术论文的两阶段渐进式图文精读 & wolai 笔记导出 Agent Skill**——先在对话里分步聊透论文，读懂后再一键定型为带裁剪插图的 Markdown `.zip`，零图床直接导入 wolai。
 >
-> *A cross-platform, two-phase Agent Skill for illustrated critical paper reading (6-question framework) and one-click wolai Markdown `.zip` note export.*
+> *A cross-platform, two-phase Agent Skill for progressive illustrated paper reading (6-question framework) and one-click wolai Markdown `.zip` export.*
+
+[为什么用它](#为什么用它) | [工作流一览](#工作流一览) | [六问框架](#六问框架为什么更好读懂) | [使用模式速查](#使用模式与触发词速查) | [对话示例](#典型对话示例) | [快速安装](#快速安装)
 
 ---
 
-## 为什么做这个 Skill？
+## 为什么用它
 
-读论文往往不是“一键总结”就能结束的过程：
-1. **看懂需要图文结合**，但全量裁图又太臃肿，只应裁剪真正帮助理解原理或关键证据的图；
-2. **理解需要多轮追问**，如果每聊一轮都重新导出压缩包，目录里会堆满重复文件；
-3. **沉淀笔记不想折腾图床**，wolai（我来）原生支持导入包含相对路径图片的 `.zip`，可以零图床自动上传插图。
+读一篇好论文从来不是“一键总结”就能结束的事。对比常见痛点：
 
-`paper-six-questions` 将这套科研精读工作流标准化为 **两阶段闭环**：
-
-- **Phase 1（渐进式对话带读 + 按需补图，绝不提前定型笔记）**：直接在对话中用 **3 步渐进带读** 陪你把论文真正读懂——第 1 步只讲清「真问题 + Baseline→Delta + 核心直觉与单样本走查 + 最多 1 张架构图」，等你听懂/追问后再进入第 2 步「实验证据 + 假设与致命漏洞」，最后再看第 3 步「启发与改法」（也支持定向提问、3 问速读、挑刺找 Idea 或指定「一次讲完六问」）。全过程**不提前生成定型笔记文档，也不生成 `.zip`**。
-- **Phase 2（读透后定型笔记 + 单包导出）**：仅在你明确说出「整理成笔记 / 定型笔记 / 定稿 / 导出 wolai 笔记」时触发，把前面分步带读与多轮追问的所有收获和配图统一沉淀为一份结构完整的六问 Markdown 笔记（**你在追问中要求详讲的公式、方法流程或实验细节会按完整深度保留进对应章节，不会被二次压缩**；支持先预览笔记再确认打包），严格校验所有图片引用后，生成唯一一个 wolai 可直接导入的 `.zip`（已知本地原 PDF 时自动存其同级目录，纯附件则直接在工作目录交付）。
+| 常见 AI 读论文痛点 | `paper-six-questions` 的做法 |
+| :--- | :--- |
+| 一上来吐 3000 字长文并定型笔记，信息过载反而没看懂 | **3 步渐进带读（Phase 1）**：先讲清「痛点 + 核心机制 + 单样本走查」，听懂再进实验与漏洞，绝不提前定型文件 |
+| 追问了半天公式和图，最后整理笔记又缩回两行，或堆满对话流水账 | **深度保留 + 只留听懂版（Phase 2）**：主动追问展开的推导与细节全深度写进对应章节；同一概念多次解释后只保留最终听懂的那一版，直觉例子与公式融合 |
+| 手动截图、折腾图床、每聊一轮导出一堆 `_v2.zip` | **按需精准裁图 + 单包导出 wolai**：每阶段只裁最核心的 0–1 张图并配「指图导读」；定稿产出**唯一一个**含相对路径图片的 `.zip`，零图床直导 wolai |
 
 ---
 
-## 核心特性
+## 工作流一览
 
-- **真正易懂的六问精读框架（读懂优先 + 批判宁缺毋滥）**：
-  - **Q1. 真问题是什么？（Problem & Motivation）**：附 **3 行「旧做法 vs 本文改动（Baseline → Delta）」** 锚点，首次出现陌生基线/术语即刻白话解释，跨方向读者也能接住。
-  - **Q2. 核心直觉与方法是什么？（Core Idea & Method）**：先给不堆黑话的大白话直觉，再用 **1 条具体样本的端到端走查（Toy Walkthrough，含训练 vs 推理差异）+ 关键符号/维度速查表** 把机制彻底讲透，再展开模块与公式。
-  - **Q3. 核心证据到底证明了什么？（Evidence & Support）**：实验类看定量表与消融核查，理论/综述/系统类自动切为定理假设与边界权衡。
-  - **Q4–Q6（假设必要性 / 失效边界 / 启发与改法）**：严格区分「论文直接暴露」与「方法结构推断」，聚焦 1–2 个真正打在七寸上的具体洞见，**拒绝凑万能审稿套话**；末尾附 1–2 个直击核心假设的**延伸追问**。
-- **渐进式分步带读 + 灵活模式 + 极速无图**：默认采用 **3 步聊天式渐进带读**（Stage A 痛点与机制 400–600 字 → Stage B 证据与漏洞 → Stage C 启发与收尾），读懂后再定型笔记；同时支持 `定向提问`（快速直达，不强行展开六问）、`3问速读`（默认 0 裁图 1 轮直出）、`挑刺 / 找 Idea`、`一次讲完六问` 与「极速读 / 先不裁图」。
-- **按阶段按需裁图 + 轻量预览与并发裁图 + 指图导读**：第 1 步仅裁最核心的 0–1 张架构图（实验曲线留到第 2 步或追问按需补裁）；`inspect` 支持 **120 DPI 轻量预览 + 200 DPI 裁图坐标解耦**，多页预览、多图裁剪与首页扫描均内置多线程并发（兼容 0°/90°/180°/270° 旋转页）；每张图配 **2–3 条「怎么看这张图」**，直接把图中模块/箭头/曲线映射到正文和公式，而非只翻译英文图注。
-- **跨平台本地 PDF 反查（可选，带版本与多副本严格核对）**：直接把 PDF 拖进对话附件无需手贴路径，脚本按 **arXiv 文件名 → 首页核对后的标题关键词（支持单词标题如 `AlexNet`）→ 系统索引（macOS Spotlight / Windows Everything CLI）→ 跨平台首页正文扫描** 递进定位；严格区分版本号（`v2` 绝不误命中 `v20` 或 `v1`，无版本号 `2301.00002.pdf` 正常命中），多目录重名副本返回 `MULTI_MATCH` 交由用户确认，纯附件未命中时优雅降级不卡住导出。
-- **安全严格的打包校验与隐私清理**：仅允许打包笔记/素材目录内的图片文件（拦截越界路径），自动跳过代码块中的示例语法，支持空格、括号（`figure(2).png`）、英文单引号（`author's.png`）与引用式图片（`![图][fig]`）；导出时自动清理引用式图片的本机路径定义防泄漏，缺图时立即报错并列出缺失文件，绝不静默产出残缺 ZIP。
-- **标题与 Venue 克制原则**：严格按 `# <Exact Paper Title> (<Venue Year>)` 命名（英文论文标题保持纯英文与半角括号，不中英混排）；仅从论文本身提取发表出处，**绝不私自联网猜测**，无出处时留空 `()` 供手动填写。
-- **零外部 Python 依赖 & 双后端回退**：纯 Python 3 标准库实现，优先调用 Poppler（`pdftoppm` / `pdftotext`），未安装时自动回退至 `pymupdf`（`fitz`）。
+```mermaid
+flowchart LR
+    subgraph P1["Phase 1：对话式渐进精读（不生成笔记文件与 ZIP）"]
+        direction TB
+        A["Stage A：Q1 痛点 + Q2 核心机制（0–1 张架构图）"] --> Q["多轮自由追问（深挖公式 / 按需补裁图）"]
+        Q --> B["Stage B：Q3 实验证据 + Q4–Q5 假设与漏洞"]
+        B --> C["Stage C：Q6 启发改法 + 开放追问"]
+    end
+
+    subgraph P2["Phase 2：读透后定型与导出"]
+        direction TB
+        S["融合多轮讨论（保留追问深度 / 去除对话流水账）"] --> V["可选：对话内先预览完整笔记"]
+        V --> Z["严格校验图片并打包唯一 wolai .zip"]
+    end
+
+    C -->|"说出「整理成笔记 / 导出」"| S
+```
 
 ---
 
-## 安装指南
+## 六问框架：为什么更好读懂？
 
-### 1. 安装 Skill 到通用目录
+| 维度 | 核心问题 | 阅读体验设计 |
+| :--- | :--- | :--- |
+| **Q1** | **真问题是什么？** | 附 3 行 **Baseline → Delta**（旧做法 / 卡在哪一步 / 本文只改了哪一刀），陌生术语首次出现即白话解释 |
+| **Q2** | **核心直觉与方法？** | 大白话直觉 → **单样本端到端走查（显式区分训练 vs 推理）** → 关键符号表 → 展开模块与公式 |
+| **Q3** | **证据到底证明了什么？** | 实验类给定量主表与消融核查；理论 / 综述 / 系统类自动切为定理假设与边界权衡 |
+| **Q4** | **核心假设是否必要？** | 挖出 1–2 个决定成败的隐含前提，指出“什么条件下更简单的基线就够用” |
+| **Q5** | **代价与失效边界？** | 明确区分「论文/实验直接暴露」与「基于结构的分析推断」，**宁缺毋滥，拒绝万能 AI 审稿套话** |
+| **Q6** | **启发与下一步怎么改？** | 1–2 条可迁移思路 + 针对 Q5 最大短板的直接改法，文末附 1–2 个直击核心的开放追问 |
 
-推荐直接克隆到跨智能体通用的 `~/.agents/skills/` 目录（Antigravity、Codex 等原生自动发现）：
+配套两项核心体验保障：
+- **指图导读**：每张裁剪插图都附 2–3 条 **「怎么看这张图」**，直接把图里的模块、箭头、曲线映射到正文和公式，而不只是翻译英文图注。
+- **智能笔记沉淀（Phase 2）**：你追问要求详讲的章节**完整保留深度**，不被二次压扁；同一难点解释多遍才懂时，**用最终听懂的版本覆盖旧版**，并把通俗例子融在严格公式之前，产出干净可读的长期笔记。
+
+---
+
+## 使用模式与触发词速查
+
+### Phase 1：阅读与追问（全程在对话内进行，不提前生成 `.zip`）
+
+| 模式 | 推荐说法 | 节奏与裁图策略 |
+| :--- | :--- | :--- |
+| **分步精读（默认）** | `用六问读论文帮我拆解这篇 paper` | Stage A → B → C 三步互动推进，每步按需 0–1 张图 |
+| **3 问速读** | `3问速读这篇论文，看值不值得精读` | 1 轮直出 Q1 + Q2 + Q6，默认 0 裁图，极速筛文献 |
+| **定向提问** | `只讲图 2` / `Eq. 5 怎么推导` / `比 SOTA 改了啥` | 直达问题本身，不强行展开六问，不附带导出推销 |
+| **挑刺 / 找 Idea** | `帮我挑刺这篇论文，找边界和可改的 Idea` | 2 句回顾后直奔 Q3–Q6，最多裁 1–2 张关键证据图 |
+| **一次讲完 / 极速无图** | `一次讲完六问` / `极速读，先不裁图` | 1 轮在对话内输出完整六问精简版，仍等确认后再定型 |
+
+### Phase 2：定型与导出（读透后手动触发）
+
+| 动作 | 推荐说法 | 产出行为 |
+| :--- | :--- | :--- |
+| **先看笔记预览** | `把整理的笔记给我看一下` / `先整理成笔记预览` | 综合全部阶段与追问生成定型笔记并直接在对话展示，**暂不打包** |
+| **定稿导出 ZIP** | `导出 wolai 笔记` / `定稿打包` | 校验所有图片引用后打包**唯一一个** `<short_name>_wolai.zip`（修改后原地覆盖，不留 `_v2` 冗余包） |
+
+---
+
+## 典型对话示例
+
+```text
+你：[拖入 paper.pdf] 用六问读论文帮我拆解这篇 paper
+AI：[Stage A] 给出纯英文标题 + 一句话总结 + Q1 (Baseline → Delta) + Q2 (直觉 / 架构图与指图导读 / 单样本走查)
+    → 暂停询问：机制听懂了吗？需要展开公式，还是继续看实验和缺点？
+
+你：详细讲一下方法里的模块 B 和公式 (5)-(6)
+AI：深入拆解模块 B 的前向流程、维度变化与公式细节（若没听懂可继续追问“举个具体例子再讲一遍”）
+
+你：懂了，继续
+AI：[Stage B] Q3 定量主表与消融核查（按需补裁结果曲线图）+ Q4 隐含假设 + Q5 硬核失效边界
+
+你：继续，然后把整理的笔记给我看一下
+AI：[Stage C + 预览] 补完 Q6 启发与改法，将全部讨论（含完整方法推导与最终听懂版例子）整理成结构化笔记并在对话展示
+
+你：没问题，导出 wolai 笔记
+AI：校验插图并打包生成 <short_name>_wolai.zip（如能唯一定位本地原 PDF，自动存至其同级目录）
+```
+
+**导入 wolai**：打开 wolai → 点击右上角或侧边栏 **导入 → Markdown** → 直接选择生成的 `<short_name>_wolai.zip`，正文、表格、LaTeX 公式与全部裁剪插图会自动完整导入。
+
+---
+
+## 快速安装
+
+### 1. 克隆 Skill 到通用目录
+
+推荐安装到 `~/.agents/skills/`（Antigravity、Codex 等原生自动发现）：
 
 ```bash
 mkdir -p ~/.agents/skills
 git clone https://github.com/Yuhang-Hong/paper-six-question-skills.git ~/.agents/skills/paper-six-questions
 ```
 
-如果你的智能体使用独立 skills 目录，创建软链接即可同步共享：
+如使用 Claude Code 或 Cursor，建一条软链接共享即可：
 
 ```bash
 # Claude Code
-mkdir -p ~/.claude/skills
-ln -s ~/.agents/skills/paper-six-questions ~/.claude/skills/paper-six-questions
+mkdir -p ~/.claude/skills && ln -s ~/.agents/skills/paper-six-questions ~/.claude/skills/paper-six-questions
 
 # Cursor
-mkdir -p ~/.cursor/skills
-ln -s ~/.agents/skills/paper-six-questions ~/.cursor/skills/paper-six-questions
+mkdir -p ~/.cursor/skills && ln -s ~/.agents/skills/paper-six-questions ~/.cursor/skills/paper-six-questions
 ```
 
-> **Windows (PowerShell)**：
-> ```powershell
-> New-Item -ItemType Directory -Force "$HOME\.agents\skills"
-> git clone https://github.com/Yuhang-Hong/paper-six-question-skills.git "$HOME\.agents\skills\paper-six-questions"
-> ```
+<details>
+<summary>Windows (PowerShell) 安装命令</summary>
 
-### 2. 安装 PDF 处理后端（二选一）
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.agents\skills"
+git clone https://github.com/Yuhang-Hong/paper-six-question-skills.git "$HOME\.agents\skills\paper-six-questions"
+```
 
-脚本本身无需安装任何 Python 第三方库，只需本机具备 **Poppler**（推荐）或 **PyMuPDF** 之一即可支持自动裁图与首页文本反查：
+</details>
 
-- **macOS**：
-  ```bash
-  brew install poppler
-  # 或 pip install pymupdf
-  ```
-- **Ubuntu / Debian Linux**：
-  ```bash
-  sudo apt update && sudo apt install -y poppler-utils
-  # 或 pip install pymupdf
-  ```
-- **Windows**：
-  ```powershell
-  winget install oschwartz10612.Poppler
-  # 或 scoop install poppler
-  # 或 pip install pymupdf
-  ```
+### 2. 安装 PDF 后端（二选一）
 
-### 3. 配置本地论文根目录（可选，推荐）
+辅助脚本纯 Python 3 标准库编写，无需 `pip` 依赖；本机具备 **Poppler（推荐）** 或 **PyMuPDF** 之一即可支持自动裁图与首页文本反查：
 
-默认自动搜索 `~/Papers`、`~/Zotero`、`~/Downloads`、`~/Documents`、`~/Desktop`。如果你的论文放在其他目录，建议设置环境变量 `PAPER_ROOTS`（支持多个路径）：
+| 平台 | 推荐安装（Poppler） | 备选回退（PyMuPDF） |
+| :--- | :--- | :--- |
+| **macOS** | `brew install poppler` | `pip install pymupdf` |
+| **Ubuntu / Debian** | `sudo apt update && sudo apt install -y poppler-utils` | `pip install pymupdf` |
+| **Windows** | `winget install oschwartz10612.Poppler` 或 `scoop install poppler` | `pip install pymupdf` |
 
-- **macOS / Linux（写入 `~/.zshrc` 或 `~/.bashrc`）**：
-  ```bash
-  export PAPER_ROOTS="$HOME/Research/Papers:$HOME/Downloads"
-  ```
-- **Windows (PowerShell)**：
-  ```powershell
-  [Environment]::SetEnvironmentVariable("PAPER_ROOTS", "D:\Papers;C:\Users\$env:USERNAME\Downloads", "User")
-  ```
+### 3. 配置本地论文根目录（可选）
 
----
+默认自动检索 `~/Papers`、`~/Zotero`、`~/Downloads`、`~/Documents`、`~/Desktop`。如果你的论文放在自定义目录，可配置环境变量 `PAPER_ROOTS`（支持多路径），以便导出 `.zip` 时自动存到原 PDF 同级目录：
 
-## 使用方式
+```bash
+# macOS / Linux（写入 ~/.zshrc 或 ~/.bashrc）
+export PAPER_ROOTS="$HOME/Research/Papers:$HOME/Downloads"
+```
 
-### Phase 1：图文精读与多轮追问
-直接把论文 PDF 拖进对话框（或贴出本地路径），输入以下任意触发词：
-- 「用六问读论文帮我拆解这篇 paper」
-- 「3问速读这篇论文，看看值不值得精读」
-- 「帮我挑刺这篇论文，找找它的边界和可以改的 Idea」
-
-随后针对你不理解的公式、实验设计或假设自由追问（此阶段不会生成 `.zip`）。
-
-### Phase 2：定稿导出 wolai 笔记
-当你完全理解这篇论文后，在对话中回复：
-- 「整理成笔记」 / 「定稿打包」 / 「导出 wolai 笔记」
-
-Agent 会自动整合全部多轮问答，在原 PDF 同级目录生成 `<short_name>_wolai.zip`。
-
-### 导入到 wolai
-打开 wolai → 点击页面右上角或侧边栏 **导入 → Markdown** → 直接选择生成的 `<short_name>_wolai.zip`，正文、表格、LaTeX 公式与所有裁剪插图将自动完整导入。
+```powershell
+# Windows (PowerShell)
+[Environment]::SetEnvironmentVariable("PAPER_ROOTS", "D:\Papers;C:\Users\$env:USERNAME\Downloads", "User")
+```
 
 ---
 
@@ -135,8 +179,6 @@ paper-six-questions/
 └── scripts/
     └── paper_note_helper.py      # 跨平台辅助脚本（locate / inspect / crop / pack）
 ```
-
----
 
 ## License
 
