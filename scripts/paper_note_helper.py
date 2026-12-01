@@ -17,7 +17,7 @@ Dependencies:
   - Python 3.9+ stdlib only.
   - PDF backend: Poppler (`pdftoppm` + `pdftotext`, preferred) OR `pymupdf` (`fitz`) fallback.
 
-locate exit codes: 0 = verified match(es), 2 = nothing found, 3 = only WEAK (unverified) matches.
+locate exit codes: 0 = unique verified match, 2 = nothing found, 3 = only WEAK (unverified) matches, 4 = multiple verified matches (MULTI_MATCH).
 """
 
 from __future__ import annotations
@@ -200,7 +200,11 @@ def extract_first_page_text(pdf: pathlib.Path, pdftotext_bin: str | None) -> str
 
 
 def tokenize_query(query: str) -> list[str]:
-    return [t.lower() for t in re.split(r"[\s:_\-,/()\[\]]+", query) if len(t) >= 3]
+    parts = [t.lower() for t in re.split(r"[\s:_\-,/()\[\]]+", query) if t]
+    long_tokens = [t for t in parts if len(t) >= 3]
+    if long_tokens:
+        return long_tokens
+    return [t for t in parts if len(t) >= 2]
 
 
 def safe_mtime(p: pathlib.Path) -> float:
@@ -225,13 +229,13 @@ def parse_arxiv(raw: str) -> tuple[str, str]:
 
 
 def contains_arxiv_exact(text: str, base_id: str, version: str = "") -> bool:
-    """Boundary-safe arXiv match: v2 does NOT match v20, and base_id does not glue to extra digits."""
+    """Boundary-safe arXiv match: v2 != v20, and 2301.00002 matches 2301.00002.pdf without matching 2301.000021 or 2301.00002.1."""
     if not base_id:
         return False
     if version:
         pat = rf"(?<![0-9a-z]){re.escape(base_id + version)}(?!\d)"
     else:
-        pat = rf"(?<![0-9a-z]){re.escape(base_id)}(?![\d.])"
+        pat = rf"(?<![0-9a-z]){re.escape(base_id)}(?!(?:\d|\.\d))"
     return re.search(pat, text, flags=re.IGNORECASE) is not None
 
 
@@ -243,11 +247,20 @@ def extract_arxiv_versions(text: str, base_id: str) -> set[str]:
     return {m.group(1).lower() for m in re.finditer(pat, text, flags=re.IGNORECASE)}
 
 
+def token_boundary_match(norm_text: str, token: str) -> bool:
+    """Match a single ASCII alphanumeric token on word boundaries so short/single-word titles like AlexNet match cleanly."""
+    if re.fullmatch(r"[0-9a-z]+", token):
+        return re.search(rf"(?<![0-9a-z]){re.escape(token)}(?![0-9a-z])", norm_text) is not None
+    return token in norm_text
+
+
 def title_tokens_match(norm_text: str, tokens: list[str]) -> bool:
     if not tokens:
         return False
+    if len(tokens) == 1:
+        return token_boundary_match(norm_text, tokens[0])
     hits = sum(1 for t in tokens if t in norm_text)
-    return hits >= max(2, min(3, len(tokens))) and hits / len(tokens) >= 0.6
+    return hits >= min(3, len(tokens)) and hits / len(tokens) >= 0.6
 
 
 def verify_candidate(
@@ -431,10 +444,17 @@ def cmd_locate(args: argparse.Namespace) -> int:
         return out
 
     unique = dedupe(candidates)
-    if unique:
-        for p in unique:
-            print(p)
+    if len(unique) == 1:
+        print(unique[0])
         return 0
+    if len(unique) > 1:
+        print(
+            f"WARNING: multiple ({len(unique)}) verified matches found; confirm with the user which copy/directory to use.",
+            file=sys.stderr,
+        )
+        for p in unique:
+            print(f"MULTI_MATCH\t{p}")
+        return 4
 
     weak_unique = dedupe(weak)
     if weak_unique:
@@ -714,7 +734,7 @@ def scan_bracket_text(text: str, start: int) -> tuple[str, int] | None:
 
 
 def scan_paren_target(text: str, start: int) -> tuple[str, int] | None:
-    """Scan (...) starting at '(' supporting <angle brackets> and balanced parentheses like fig(2).png."""
+    """Scan (...) starting at '(' supporting <angle brackets>, balanced parens, apostrophes in filenames, and optional quoted titles."""
     if start >= len(text) or text[start] != "(":
         return None
     i = start + 1
@@ -725,37 +745,57 @@ def scan_paren_target(text: str, start: int) -> tuple[str, int] | None:
         if end_angle == -1 or "\n" in text[i:end_angle]:
             return None
         j = end_angle + 1
-        while j < len(text) and text[j] != ")":
-            if text[j] == "\n":
+        in_q = ""
+        while j < len(text):
+            c = text[j]
+            if c == "\\" and j + 1 < len(text):
+                j += 2
+                continue
+            if c == "\n":
                 return None
+            if in_q:
+                if c == in_q:
+                    in_q = ""
+            else:
+                if c in ('"', "'") and j > end_angle + 1 and text[j - 1] in " \t":
+                    in_q = c
+                elif c == ")":
+                    return text[i + 1 : end_angle].strip(), j + 1
             j += 1
-        if j >= len(text):
-            return None
-        return text[i + 1 : end_angle].strip(), j + 1
+        return None
 
-    depth = 1
-    in_quote = ""
-    while i < len(text):
-        ch = text[i]
-        if ch == "\\" and i + 1 < len(text):
-            i += 2
-            continue
-        if ch == "\n":
-            return None
-        if in_quote:
-            if ch == in_quote:
-                in_quote = ""
-        else:
-            if ch in ('"', "'"):
-                in_quote = ch
-            elif ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-                if depth == 0:
-                    return parse_img_target(text[start + 1 : i]), i + 1
-        i += 1
-    return None
+    def _scan(allow_title_quotes: bool) -> tuple[str, int] | None:
+        idx = i
+        depth = 1
+        in_quote = ""
+        while idx < len(text):
+            ch = text[idx]
+            if ch == "\\" and idx + 1 < len(text):
+                idx += 2
+                continue
+            if ch == "\n":
+                return None
+            if in_quote:
+                if ch == in_quote:
+                    in_quote = ""
+            else:
+                # Only treat quotes as an optional Markdown title delimiter when preceded by whitespace,
+                # so filenames containing apostrophes (e.g., author's.png) never swallow the closing ')'.
+                if allow_title_quotes and ch in ('"', "'") and idx > start + 1 and text[idx - 1] in " \t":
+                    in_quote = ch
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        return parse_img_target(text[start + 1 : idx]), idx + 1
+            idx += 1
+        return None
+
+    res = _scan(allow_title_quotes=True)
+    if res is not None:
+        return res
+    return _scan(allow_title_quotes=False)
 
 
 def is_within_roots(path: pathlib.Path, allowed_roots: list[pathlib.Path]) -> bool:
@@ -840,7 +880,7 @@ def process_markdown_line(
             i = j
             continue
 
-        # Image candidate: ![alt](target) or ![alt][ref] / ![alt][]
+        # Image candidate: ![alt](target) or ![alt][ref] / ![alt][] / ![alt]
         if ch == "!" and i + 1 < n and line[i + 1] == "[":
             alt_res = scan_bracket_text(line, i + 1)
             if alt_res is not None:
@@ -849,7 +889,7 @@ def process_markdown_line(
                     tgt_res = scan_paren_target(line, after_alt)
                     if tgt_res is not None:
                         target, after_tgt = tgt_res
-                        out.append(rewrite_fn(alt, target, line[i:after_tgt]))
+                        out.append(rewrite_fn(alt, target, line[i:after_tgt], None))
                         i = after_tgt
                         continue
                 elif after_alt < n and line[after_alt] == "[":
@@ -858,20 +898,118 @@ def process_markdown_line(
                         lbl, after_lbl = lbl_res
                         key = normalize_ref_label(lbl if lbl.strip() else alt)
                         if key in ref_defs:
-                            out.append(rewrite_fn(alt, ref_defs[key], line[i:after_lbl]))
+                            out.append(rewrite_fn(alt, ref_defs[key], line[i:after_lbl], key))
                             i = after_lbl
                             continue
                 else:
                     # Shortcut reference image: ![label] when [label]: ... exists
                     key = normalize_ref_label(alt)
                     if key in ref_defs:
-                        out.append(rewrite_fn(alt, ref_defs[key], line[i:after_alt]))
+                        out.append(rewrite_fn(alt, ref_defs[key], line[i:after_alt], key))
                         i = after_alt
                         continue
 
         out.append(ch)
         i += 1
     return "".join(out)
+
+
+def find_remaining_ref_uses(lines: list[str], candidate_keys: set[str]) -> set[str]:
+    """Find any reference labels in candidate_keys still referenced outside fenced/inline code and def lines."""
+    used: set[str] = set()
+    if not candidate_keys:
+        return used
+    fence_char = ""
+    fence_len = 0
+    for raw_line in lines:
+        line = raw_line.rstrip("\r\n")
+        if fence_char:
+            if re.match(rf"^[ ]{{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line):
+                fence_char = ""
+                fence_len = 0
+            continue
+        m_open = FENCE_OPEN_RE.match(line)
+        if m_open:
+            fence_char = m_open.group(1)[0]
+            fence_len = len(m_open.group(1))
+            continue
+        if REF_DEF_RE.match(line):
+            continue
+        i = 0
+        n = len(line)
+        while i < n:
+            ch = line[i]
+            if ch == "`":
+                j = i
+                while j < n and line[j] == "`":
+                    j += 1
+                ticks = line[i:j]
+                end = line.find(ticks, j)
+                i = (end + len(ticks)) if end != -1 else j
+                continue
+            if ch == "[":
+                res = scan_bracket_text(line, i)
+                if res is not None:
+                    text_in, after_first = res
+                    if after_first < n and line[after_first] == "(":
+                        # Inline link [text](url); advance past '[' only so nested constructs are still scanned.
+                        i += 1
+                        continue
+                    if after_first < n and line[after_first] == "[":
+                        lbl_res = scan_bracket_text(line, after_first)
+                        if lbl_res is not None:
+                            lbl, after_lbl = lbl_res
+                            key = normalize_ref_label(lbl if lbl.strip() else text_in)
+                            if key in candidate_keys:
+                                used.add(key)
+                            i = after_lbl
+                            continue
+                    key = normalize_ref_label(text_in)
+                    if key in candidate_keys:
+                        used.add(key)
+                    i = after_first
+                    continue
+            i += 1
+    return used
+
+
+def sanitize_rewritten_ref_defs(
+    lines: list[str],
+    rewritten_ref_assets: dict[str, str],
+) -> list[str]:
+    """Remove or rewrite local-path reference definitions for packed images so exported ZIPs never leak local paths."""
+    if not rewritten_ref_assets:
+        return lines
+    still_referenced = find_remaining_ref_uses(lines, set(rewritten_ref_assets.keys()))
+    cleaned: list[str] = []
+    fence_char = ""
+    fence_len = 0
+    for raw_line in lines:
+        stripped = raw_line.rstrip("\r\n")
+        ending = raw_line[len(stripped) :]
+        if fence_char:
+            cleaned.append(raw_line)
+            if re.match(rf"^[ ]{{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", stripped):
+                fence_char = ""
+                fence_len = 0
+            continue
+        m_open = FENCE_OPEN_RE.match(stripped)
+        if m_open:
+            fence_char = m_open.group(1)[0]
+            fence_len = len(m_open.group(1))
+            cleaned.append(raw_line)
+            continue
+        m_def = REF_DEF_RE.match(stripped)
+        if m_def:
+            orig_label = m_def.group(1)
+            key = normalize_ref_label(orig_label)
+            if key in rewritten_ref_assets:
+                if key in still_referenced:
+                    cleaned.append(f"[{orig_label}]: {rewritten_ref_assets[key]}{ending}")
+                # Otherwise drop the now-unused local-path reference definition line cleanly.
+                continue
+        cleaned.append(raw_line)
+    return cleaned
 
 
 def cmd_pack(args: argparse.Namespace) -> int:
@@ -890,10 +1028,11 @@ def cmd_pack(args: argparse.Namespace) -> int:
     ref_defs = collect_ref_definitions(md_text)
 
     files: dict[str, pathlib.Path] = {}  # zip filename -> source file
+    rewritten_ref_assets: dict[str, str] = {}  # normalized ref label -> ./assets/<quoted_name>
     missing: list[str] = []
     refused: list[str] = []
 
-    def rewrite_image(alt: str, ref: str, original: str) -> str:
+    def rewrite_image(alt: str, ref: str, original: str, ref_key: str | None) -> str:
         if not ref or re.match(r"^(https?:|data:)", ref, flags=re.IGNORECASE):
             return original
         src, err = resolve_image(ref, md_dir, assets_dir, allowed_roots)
@@ -910,7 +1049,10 @@ def cmd_pack(args: argparse.Namespace) -> int:
                 idx += 1
             name = f"{stem}_{idx}{suffix}"
         files[name] = src
-        return f"![{alt}](./assets/{urllib.parse.quote(name)})"
+        packed_url = f"./assets/{urllib.parse.quote(name)}"
+        if ref_key is not None:
+            rewritten_ref_assets[ref_key] = packed_url
+        return f"![{alt}]({packed_url})"
 
     # Rewrite line by line while preserving fenced code blocks untouched
     rebuilt_lines: list[str] = []
@@ -947,6 +1089,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
                 print(f"  - {m}", file=sys.stderr)
         return 1
 
+    rebuilt_lines = sanitize_rewritten_ref_defs(rebuilt_lines, rewritten_ref_assets)
     md_wolai = "".join(rebuilt_lines)
 
     # Convert GitHub-style alerts to clean standard blockquotes for wolai

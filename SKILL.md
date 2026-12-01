@@ -40,8 +40,8 @@ This skill follows a **Two-Phase Workflow**:
 
 ### Step 1.2: Adapt Reading Depth to the User's Request
 Use the 6 questions as a flexible outline rather than a rigid wall of text:
-1. **Focused Q&A Mode (定向提问)** — when the user asks a specific question (e.g., "只讲图 2", "它比 SOTA 多做了什么", "这个公式怎么推导"):
-   - Answer that exact question directly with only the figure(s) needed (0–1 figure), then offer to expand into the full 6-question breakdown if desired.
+1. **Focused Q&A Mode (定向提问)** — when the user asks a specific question (e.g., "只讲图 2", "图 2 的横轴是什么", "它比 SOTA 多做了什么", "这个公式怎么推导"):
+   - **Fast-path rule (overrides Steps 1.4–1.5 full-note defaults)**: Answer that exact question directly in chat with only the figure(s) needed (0–1 figure via Step 1.3 if helpful), anchored to exact sections/figures/tables. Do **not** generate a full 6-question draft note, do **not** append generic follow-up hooks, and do **not** append a wolai export reminder unless the user later asks for a full note or export. You may add one short optional sentence offering to expand into the 6-question breakdown if desired.
 2. **Skim Mode (3问速读)** — triggered by "速读", "快速看", "3问", "筛文献":
    - Answer **Q1 (Problem)**, **Q2 (Core Idea)**, and **Q6 (Takeaway / Relevance)** concisely (crop at most 1–2 key overview figures if genuinely helpful, or keep text-only).
 3. **Standard Deep Read (6问精读, Default)** — triggered by general paper reading/dissection requests:
@@ -62,7 +62,7 @@ Use the 6 questions as a flexible outline rather than a rigid wall of text:
        --arxiv "<arxiv_id>" \
        --query "<title_keywords>"
      ```
-     *(Pass `--root "<dir>"` or set `PAPER_ROOTS` to target specific directories. On Windows use `python` or `py -3`. Explicit versions are boundary-matched strictly: `v2` never matches `v20` or `v1`. Exit code `0` = verified match; `3` = only `WEAK_MATCH` lines — **ask the user to confirm before cropping from them**; `2` = not found. In sandboxed agents, try sandboxed first; if blocked outside workspace, retry the single locate/copy step unsandboxed and copy the PDF into `<WorkDir>/scratch/` so inspection and cropping run sandboxed. Remember `<orig_pdf_dir>` if located.)*
+     *(Pass `--root "<dir>"` or set `PAPER_ROOTS` to target specific directories. On Windows use `python` or `py -3`. Explicit versions are boundary-matched strictly: `v2` never matches `v20` or `v1`. Exit codes: `0` = single unique verified match; `4` = `MULTI_MATCH` (multiple verified copies — show the paths and ask the user which copy/directory is preferred before treating any folder as `<orig_pdf_dir>`); `3` = `WEAK_MATCH` (unverified or different-version candidates — **ask the user to confirm before cropping from them**); `2` = not found. In sandboxed agents, try sandboxed first; if blocked outside workspace, retry the single locate/copy step unsandboxed and copy the PDF into `<WorkDir>/scratch/` so inspection and cropping run sandboxed. Remember `<orig_pdf_dir>` only when a single directory is uniquely confirmed.)*
 3. **Inspect & Crop ONLY the Selected Helpful Figures**:
    - Run `inspect` at 250 DPI on only the needed pages. `--preview-dir` saves a full-page PNG (`page_<N>_preview.png`) at the same DPI so its pixel coordinates match `crop` 1:1 (including rotated pages); inspect it via `read_file` to read the four edges of each figure directly:
      ```bash
@@ -78,6 +78,8 @@ Use the 6 questions as a flexible outline rather than a rigid wall of text:
    - *(Fallback: If no local PDF is available for cropping, inform the user briefly and place clean figure hints `> [建议对照原文 Fig. X（Page Y）]` without blocking the reading.)*
 
 ### Step 1.4: The 6-Question Framework & Illustrated Draft Preview
+*(Applies to **Skim**, **Standard Deep Read**, and **Critique** modes; **skip in Focused Q&A mode**.)*
+
 Read [references/wolai-template.md](./references/wolai-template.md) and draft the structured analysis (flat Q1–Q6 headings without tier groupings, keeping **延伸追问（Follow-up Hooks）** at the end):
 
 1. **Q1. 真问题是什么？（Problem & Motivation）** — Concrete pain point, where prior work fails, whether it is a genuine bottleneck; embed a motivation/comparison figure only if helpful.
@@ -90,9 +92,11 @@ Read [references/wolai-template.md](./references/wolai-template.md) and draft th
 6. **Q6. 启发与下一步怎么改？（Takeaway & Next Steps）** — 1–2 transferable ideas + 1–2 concrete improvement directions targeting Q5's biggest limitation.
 
 ### Step 1.5: Phase 1 Delivery & Multi-Turn Follow-up Rules
-- **Deliver the Illustrated Draft**: Write `<WorkDir>/<short_name>_paper_note.md` (as a User-Facing Markdown Artifact in Antigravity, or local Markdown + chat response in other agents), embedding any cropped figures via absolute paths inside `<WorkDir>/<short_name>_assets/`.
-- **Evidence grounding**: Anchor claims to specific sections, equations, tables, or figures (`Sec. 3.4`, `Table 1`, `Fig. 4`). Never guess missing numbers on partial inputs.
-- **Follow-up hooks**: End with **1–2 sharp follow-up questions** targeting the paper's most debatable assumption, and remind the user they can keep asking questions and say **"定稿 / 导出 wolai 笔记"** whenever ready to pack the final `.zip`.
+- **Evidence grounding (all modes)**: Anchor claims to specific sections, equations, tables, or figures (`Sec. 3.4`, `Table 1`, `Fig. 4`). Never guess missing numbers on partial inputs.
+- **In Focused Q&A Mode**: Reply directly and concisely in chat (embedding only the figure(s) cropped for that question). Do **not** write a full 6-question draft file, do **not** add generic follow-up hooks, and do **not** add a wolai export reminder unless the user asks to expand or export.
+- **In Note Modes (Skim / Standard Deep Read / Critique)**:
+  - **Deliver the Illustrated Draft**: Write `<WorkDir>/<short_name>_paper_note.md` (as a User-Facing Markdown Artifact in Antigravity, or local Markdown + chat response in other agents), embedding any cropped figures via absolute paths inside `<WorkDir>/<short_name>_assets/`.
+  - **Follow-up hooks**: End with **1–2 sharp follow-up questions** targeting the paper's most debatable assumption, and remind the user they can keep asking questions and say **"定稿 / 导出 wolai 笔记"** whenever ready to pack the final `.zip`.
 - **Subsequent Follow-up Turns (On-Demand Figure Cropping Allowed)**:
   - Answer follow-up questions directly in chat and reuse any PNGs already cropped in `<WorkDir>/<short_name>_assets/` (never re-crop existing figures).
   - If a follow-up question focuses on an **uncropped figure** (e.g., "图 3 两条曲线为什么分开"), crop that specific figure on demand into `<WorkDir>/<short_name>_assets/`, visually check it, and explain directly alongside the figure.
@@ -111,9 +115,11 @@ Read [references/wolai-template.md](./references/wolai-template.md) and draft th
    - Populate the **深度讨论沉淀（Multi-Turn Q&A Synthesis）** section with concise takeaways from every key follow-up Q&A;
    - Confirm the H1 title follows `# <Exact Paper Title>（<Venue Year>）` (or `# <Exact Paper Title>（ ）` if venue is not in the paper; never search the web).
 2. **Optional Destination Lookup**:
-   - If `<orig_pdf_dir>` is already known, save the final `.zip` there.
-   - If `<orig_pdf_dir>` is not yet known and the user wants it saved next to the original PDF, run `locate` once; if `locate` returns `0` (unique verified match), copy the `.zip` into `<orig_pdf_dir>`.
-   - If the paper was provided purely as an attachment with no unique local match (or `NOT_FOUND` / unconfirmed `WEAK_MATCH`), **do not block export or guess a directory** — deliver `<WorkDir>/scratch/<short_name>_wolai.zip` directly in chat.
+   - If `<orig_pdf_dir>` is already known and uniquely confirmed, save the final `.zip` there.
+   - If `<orig_pdf_dir>` is not yet known and the user wants it saved next to the original PDF, run `locate` once:
+     - Exit `0` (single unique verified match): copy the `.zip` into `<orig_pdf_dir>`.
+     - Exit `4` (`MULTI_MATCH`, multiple verified copies in different directories): **never silently pick a directory** — list the matching directories and ask the user where to copy the `.zip` (or deliver `<WorkDir>/scratch/<short_name>_wolai.zip` directly).
+     - Exit `2` / `3` (`NOT_FOUND` / unconfirmed `WEAK_MATCH`): **do not block export or guess a directory** — deliver `<WorkDir>/scratch/<short_name>_wolai.zip` directly in chat.
 
 ### Step 2.2: Pack One Single wolai `.zip`
 1. Run `pack` to rewrite image references (inline, `<...>`, parenthesized filenames, and reference-style `![alt][id]`, while ignoring fenced/inline code) to `./assets/` and convert GitHub alerts to wolai-friendly blockquotes. `pack` strictly restricts images to `<WorkDir>/<short_name>_assets` and the note directory, and exits non-zero if any referenced image is missing or outside allowed directories:
