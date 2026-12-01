@@ -1,16 +1,17 @@
 # wolai 论文阅读笔记模板（paper-six-questions）
 
-Use this template in **Phase 1** to generate the illustrated reading draft (embedding only figures that genuinely aid comprehension, **NO `.zip` export yet**), and update it in **Phase 2 (Finalize & Export)** by merging all multi-turn Q&A insights before packing the single wolai `.zip`.
+Use this template in **Phase 2 (Finalize & Export)**—after the user has finished progressive interactive reading and multi-turn Q&A in Phase 1—to synthesize all insights and cropped figures into one cohesive 6-question Markdown note before packing the single wolai `.zip`. Do **not** prematurely generate this full note file during Phase 1 unless the user explicitly asks to finalize/crystallize the note.
 
 ## Title & Venue Format
 
 ```markdown
-# <Exact Paper Title>（<Venue Year>）
+# <Exact Paper Title> (<Venue Year>)
 ```
 
-- Venue rule (**no web search**):
-  1. If a formal conference/journal venue and year are visible in the paper (first page, header, or footer), fill them in directly (e.g., `（CVPR 2026）`).
-  2. If the paper does not indicate a venue (e.g., arXiv preprint without venue info), **do NOT search the web** — leave it blank as `# <Exact Paper Title>（ ）` (and leave the venue field blank in the metadata card) for the user to fill in manually.
+- Venue & language rule (**no web search**):
+  1. Keep English paper titles strictly in pure English with ASCII parentheses `(...)` — never mix Chinese text or full-width Chinese punctuation into an English title.
+  2. If a formal conference/journal venue and year are visible in the paper (first page, header, or footer), fill them in directly (e.g., `(CVPR 2026)`).
+  3. If the paper does not indicate a venue (e.g., arXiv preprint without venue info), **do NOT search the web** — leave it blank as `# <Exact Paper Title> ()` (and leave the venue field blank in the metadata card) for the user to fill in manually.
 
 ## Markdown Structure (wolai-friendly)
 
@@ -21,7 +22,7 @@ Use this template in **Phase 1** to generate the illustrated reading draft (embe
 - In the **wolai `.zip`**, the helper script rewrites image paths to relative `./assets/figX.png` so wolai uploads them automatically on ZIP import.
 
 ```markdown
-# <Exact Paper Title>（<Venue Year>）
+# <Exact Paper Title> (<Venue Year>)
 
 > **一句话总结**：<One-sentence plain-language synthesis of problem + core mechanism (no jargon stack)>
 
