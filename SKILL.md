@@ -1,14 +1,18 @@
 ---
 name: paper-six-questions
 description: >-
-  Progressive, interactive critical paper reading with a 6-question framework
-  (problem, core idea, evidence, necessity, limitations, takeaway), on-demand
-  figure cropping, and a wolai-importable Markdown .zip synthesized and exported
-  only after reading when the user asks to finalize. Use for "六问读论文",
-  "3问速读", "帮我拆解这篇论文", "分析优缺点/局限", "找Idea和边界". Finalize/export
-  triggers: "整理成笔记", "定型笔记", "导出笔记", "生成wolai笔记", "定稿打包". Not
-  for full-text bilingual translation (nature-reader) or formal mock peer review
-  (nature-reviewer).
+  Default skill for reading, explaining, understanding, and critically dissecting
+  academic papers (PDF, arXiv, pasted text) interactively in chat using a
+  6-question framework (problem, core idea, evidence, necessity, limitations,
+  takeaway), with on-demand figure cropping and optional wolai Markdown .zip
+  export when finalized. Trigger on general paper reading and explanation
+  requests such as "帮我讲解这篇论文", "讲讲这篇论文/paper", "带我读这篇论文",
+  "解读这篇论文", "读论文", "精读论文", "帮我拆解这篇论文", "这篇论文讲了什么",
+  "六问读论文", "3问速读/速读", "分析优缺点/局限", "挑刺", "找Idea和边界", or
+  targeted questions about a paper's figures, tables, or formulas. Finalize/export
+  triggers: "整理成笔记", "定型笔记", "导出笔记", "生成wolai笔记", "定稿打包".
+  Not for full-text bilingual translation or side-by-side Chinese-English reading
+  (use nature-reader) or formal mock peer review (use nature-reviewer).
 ---
 
 # Paper Six-Questions Critical Reader & wolai Note Builder
