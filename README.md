@@ -27,23 +27,7 @@
 
 ## 工作流一览
 
-```mermaid
-flowchart LR
-    subgraph P1["Phase 1：对话式渐进精读（不生成笔记文件与 ZIP）"]
-        direction TB
-        A["Stage A：Q1 痛点 + Q2 核心机制（0–1 张架构图）"] --> Q["多轮自由追问（深挖公式 / 按需补裁图）"]
-        Q --> B["Stage B：Q3 实验证据 + Q4–Q5 假设与漏洞"]
-        B --> C["Stage C：Q6 启发改法 + 开放追问"]
-    end
-
-    subgraph P2["Phase 2：读透后定型与导出"]
-        direction TB
-        S["融合多轮讨论（保留追问深度 / 去除对话流水账）"] --> V["可选：对话内先预览完整笔记"]
-        V --> Z["严格校验图片并打包唯一 wolai .zip"]
-    end
-
-    C -->|"说出「整理成笔记 / 导出」"| S
-```
+![paper-six-questions 两阶段工作流](./docs/workflow.svg)
 
 ---
 
@@ -174,6 +158,8 @@ paper-six-questions/
 ├── README.md                     # 项目说明文档
 ├── LICENSE                       # MIT License
 ├── .gitignore
+├── docs/
+│   └── workflow.svg              # 两阶段工作流矢量示意图
 ├── references/
 │   └── wolai-template.md         # wolai 友好型 Markdown 笔记模板
 └── scripts/

@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 390" width="960" height="390" role="img" aria-label="paper-six-questions 两阶段工作流">
+  <defs>
+    <style>
+      .font { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif; }
+      .phase-badge { font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .phase-title { font-size: 13.5px; font-weight: 700; fill: #1e293b; }
+      .phase-sub { font-size: 11.5px; font-weight: 500; fill: #64748b; }
+      .card-title { font-size: 13px; font-weight: 700; fill: #0f172a; }
+      .card-desc { font-size: 11.5px; font-weight: 400; fill: #475569; }
+      .trigger-text { font-size: 11.5px; font-weight: 700; fill: #334155; }
+    </style>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6366f1"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"/>
+    </marker>
+    <marker id="arrow-bridge" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+    <filter id="card-shadow" x="-5%" y="-8%" width="110%" height="122%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <!-- Outer card background (clean in both GitHub light & dark modes) -->
+  <rect x="4" y="4" width="952" height="382" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- ==================== PHASE 1 CONTAINER ==================== -->
+  <rect x="24" y="24" width="446" height="342" rx="12" fill="#f8faff" stroke="#c7d2fe" stroke-width="1.5"/>
+
+  <!-- Phase 1 Header -->
+  <rect x="40" y="38" width="64" height="22" rx="11" fill="#4f46e5"/>
+  <text x="72" y="53" text-anchor="middle" class="font phase-badge">Phase 1</text>
+  <text x="114" y="54" class="font phase-title">对话式渐进精读</text>
+  <text x="218" y="54" class="font phase-sub">（不提前生成笔记文件与 ZIP）</text>
+
+  <!-- Step 1A -->
+  <g filter="url(#card-shadow)">
+    <rect x="40" y="74" width="414" height="54" rx="8" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.2"/>
+  </g>
+  <rect x="40" y="74" width="5" height="54" rx="2.5" fill="#4f46e5"/>
+  <text x="58" y="95" class="font card-title">Stage A：Q1 痛点 + Q2 核心机制</text>
+  <text x="58" y="115" class="font card-desc">Baseline → Delta + 单样本端到端走查 + 0–1 张核心架构图</text>
+
+  <!-- Arrow 1A -> 1Q -->
+  <line x1="247" y1="128" x2="247" y2="144" stroke="#6366f1" stroke-width="1.8" marker-end="url(#arrow-indigo)"/>
+
+  <!-- Step 1Q -->
+  <g filter="url(#card-shadow)">
+    <rect x="40" y="148" width="414" height="54" rx="8" fill="#ffffff" stroke="#a5b4fc" stroke-width="1.2" stroke-dasharray="4 3"/>
+  </g>
+  <rect x="40" y="148" width="5" height="54" rx="2.5" fill="#818cf8"/>
+  <text x="58" y="169" class="font card-title">多轮自由追问（按需展开）</text>
+  <text x="58" y="189" class="font card-desc">深挖公式推导 / 换通俗例子重讲 / 按需补裁实验图并指图导读</text>
+
+  <!-- Arrow 1Q -> 1B -->
+  <line x1="247" y1="202" x2="247" y2="218" stroke="#6366f1" stroke-width="1.8" marker-end="url(#arrow-indigo)"/>
+
+  <!-- Step 1B -->
+  <g filter="url(#card-shadow)">
+    <rect x="40" y="222" width="414" height="54" rx="8" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.2"/>
+  </g>
+  <rect x="40" y="222" width="5" height="54" rx="2.5" fill="#4f46e5"/>
+  <text x="58" y="243" class="font card-title">Stage B：Q3 实验证据 + Q4–Q5 假设与漏洞</text>
+  <text x="58" y="263" class="font card-desc">定量主表与消融核查 / 区分实验暴露与结构推断 / 拒绝套话</text>
+
+  <!-- Arrow 1B -> 1C -->
+  <line x1="247" y1="276" x2="247" y2="292" stroke="#6366f1" stroke-width="1.8" marker-end="url(#arrow-indigo)"/>
+
+  <!-- Step 1C -->
+  <g filter="url(#card-shadow)">
+    <rect x="40" y="296" width="414" height="54" rx="8" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.2"/>
+  </g>
+  <rect x="40" y="296" width="5" height="54" rx="2.5" fill="#4f46e5"/>
+  <text x="58" y="317" class="font card-title">Stage C：Q6 启发改法 + 开放追问</text>
+  <text x="58" y="337" class="font card-desc">1–2 条可迁移思路与直接改法，确认完全读懂后再进入定型</text>
+
+  <!-- ==================== BRIDGE ARROW ==================== -->
+  <path d="M 470 195 L 552 195" stroke="#0f766e" stroke-width="2.2" fill="none" marker-end="url(#arrow-bridge)"/>
+  <rect x="476" y="156" width="76" height="28" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="514" y="174" text-anchor="middle" class="font trigger-text">整理 / 导出</text>
+  <text x="514" y="216" text-anchor="middle" class="font phase-sub">手动触发</text>
+
+  <!-- ==================== PHASE 2 CONTAINER ==================== -->
+  <rect x="560" y="24" width="376" height="342" rx="12" fill="#f4fdf9" stroke="#a7f3d0" stroke-width="1.5"/>
+
+  <!-- Phase 2 Header -->
+  <rect x="576" y="38" width="64" height="22" rx="11" fill="#059669"/>
+  <text x="608" y="53" text-anchor="middle" class="font phase-badge">Phase 2</text>
+  <text x="650" y="54" class="font phase-title">读透后定型与单包导出</text>
+
+  <!-- Step 2S -->
+  <g filter="url(#card-shadow)">
+    <rect x="576" y="84" width="344" height="66" rx="8" fill="#ffffff" stroke="#a7f3d0" stroke-width="1.2"/>
+  </g>
+  <rect x="576" y="84" width="5" height="66" rx="2.5" fill="#059669"/>
+  <text x="594" y="108" class="font card-title">1. 智能融合全部讨论</text>
+  <text x="594" y="128" class="font card-desc">保留追问展开深度 / 只留最终听懂版</text>
+  <text x="594" y="143" class="font card-desc">通俗例子融在公式前，不留对话流水账</text>
+
+  <!-- Arrow 2S -> 2V -->
+  <line x1="748" y1="150" x2="748" y2="174" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)"/>
+
+  <!-- Step 2V -->
+  <g filter="url(#card-shadow)">
+    <rect x="576" y="178" width="344" height="62" rx="8" fill="#ffffff" stroke="#6ee7b7" stroke-width="1.2" stroke-dasharray="4 3"/>
+  </g>
+  <rect x="576" y="178" width="5" height="62" rx="2.5" fill="#34d399"/>
+  <text x="594" y="202" class="font card-title">2. 可选：对话内先预览笔记</text>
+  <text x="594" y="223" class="font card-desc">直接展示完整六问笔记，确认无误再打包</text>
+
+  <!-- Arrow 2V -> 2Z -->
+  <line x1="748" y1="240" x2="748" y2="264" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)"/>
+
+  <!-- Step 2Z -->
+  <g filter="url(#card-shadow)">
+    <rect x="576" y="268" width="344" height="68" rx="8" fill="#ffffff" stroke="#a7f3d0" stroke-width="1.2"/>
+  </g>
+  <rect x="576" y="268" width="5" height="68" rx="2.5" fill="#059669"/>
+  <text x="594" y="292" class="font card-title">3. 校验插图并打包唯一 wolai .zip</text>
+  <text x="594" y="312" class="font card-desc">核对全部相对路径图片无缺失</text>
+  <text x="594" y="328" class="font card-desc">修改后原地覆盖，零图床一键导入 wolai</text>
+</svg>
