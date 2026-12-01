@@ -129,14 +129,18 @@ Triggered when the user says `"继续"`, `"讲启发和改法"`, etc.:
 **Trigger ONLY when the user explicitly asks to finalize/export** (e.g., "整理成笔记", "定型笔记", "导出笔记", "生成wolai笔记", "定稿", "定稿打包").
 
 ### Step 2.1: Synthesize All Stages & Multi-Turn Insights into the Final Note
-1. Read [references/wolai-template.md](./references/wolai-template.md) and write `<WorkDir>/<short_name>_paper_note.md` (as a User-Facing Markdown Artifact in Antigravity, or local Markdown in other agents) for the **first time** now:
-   - Organize the complete reading cleanly into flat `## Q1`–`## Q6` headings (preserving `Baseline → Delta`, Toy Walkthrough, Symbol Table, `怎么看这张图`, and sharp Q4–Q6 insights);
-   - Fold all deepened explanations, corrections, and user-driven angles from Stages A–C and follow-up turns directly into Q1–Q6;
+1. **Follow-up Coverage Check & User-Driven Depth Preservation (BEFORE writing)**:
+   - Audit every follow-up question and deep-dive topic the user raised during Phase 1 (e.g., "详细讲解方法部分", "推导 Eq. X", "展开看消融表/图 3").
+   - **Never over-compress user-requested deep dives**: While unasked baseline sections stay concise, any module, equation derivation, layer-by-layer data flow, experimental breakdown, or implementation subtlety that the user explicitly asked to expand MUST be preserved with **full clarity and depth** inside its matching `Q1`–`Q6` section — do **not** squeeze it back into a 2-line summary or dump it only as a terse bullet at the bottom.
+2. Read [references/wolai-template.md](./references/wolai-template.md) and write `<WorkDir>/<short_name>_paper_note.md` (as a User-Facing Markdown Artifact in Antigravity, or local Markdown in other agents) for the **first time** now:
+   - Organize the complete reading cleanly into flat `## Q1`–`## Q6` headings (preserving `Baseline → Delta`, Toy Walkthrough, Symbol Table, `怎么看这张图`, sharp Q4–Q6 insights, and **all user-requested deep dives in full fidelity**);
    - Embed all figures cropped across Phase 1 in `<WorkDir>/<short_name>_assets/` via absolute paths (for preview) so `pack` rewrites them cleanly;
-   - Populate **深度讨论沉淀（Multi-Turn Q&A Synthesis）** with concise takeaways from every key follow-up Q&A;
+   - Populate **深度讨论沉淀（Multi-Turn Q&A Synthesis）** with cross-cutting/open-ended Q&A takeaways and brief pointers to where each user-asked deep dive was fully integrated into Q1–Q6;
    - Confirm the H1 title follows `# <Exact Paper Title> (<Venue Year>)` (or `# <Exact Paper Title> ()` if venue is not in the paper; never search the web; keep English paper titles pure English without Chinese punctuation).
-2. *(If the user explicitly asks only to preview the finalized note first without packing a ZIP, stop after writing `<WorkDir>/<short_name>_paper_note.md` and wait for confirmation to pack.)*
-3. **Optional Destination Lookup**:
+3. **Preview-First vs. Direct Export**:
+   - If the user asks to inspect/review the organized note first (e.g., "把整理的笔记给我看一下", "先整理成笔记预览"), write `<WorkDir>/<short_name>_paper_note.md`, show the synthesized note directly in chat (do **not** force the user to click an artifact just to read it), and **wait for confirmation before packing `.zip`**.
+   - If the user asks to finalize/export directly (e.g., "定稿打包", "导出 wolai 笔记"), proceed straight to Destination Lookup and Step 2.2.
+4. **Optional Destination Lookup**:
    - If `<orig_pdf_dir>` is already known and uniquely confirmed, save the final `.zip` there.
    - If `<orig_pdf_dir>` is not yet known and the user wants it saved next to the original PDF, run `locate` once:
      - Exit `0` (single unique verified match): copy the `.zip` into `<orig_pdf_dir>`.
