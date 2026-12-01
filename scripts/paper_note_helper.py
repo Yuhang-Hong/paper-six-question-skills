@@ -2,9 +2,10 @@
 """Cross-platform helper utility for the paper-six-questions skill (macOS / Linux / Windows).
 
 Subcommands:
-  locate   Find a local PDF under one or more paper root directories. Exact arXiv
-           versions are boundary-checked (v2 != v20, v2 != v1) and weak filename
-           matches are verified against page 1 before being trusted.
+  locate   Find a local PDF under one or more paper root directories. Supports
+           exact size + SHA-256 matching via --match-file (ideal when working from
+           an uploaded copy), boundary-checked arXiv versions (v2 != v20, v2 != v1),
+           and page-1 verification for title/keyword matches.
   inspect  Print page pixel dimensions and bounding boxes for Figure/Table/heading cues,
            and (optionally) render a full-page PNG whose pixels match crop coordinates.
   crop     Crop figures from a PDF into PNGs using Poppler (pdftoppm) or PyMuPDF (fitz).
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
 import pathlib
@@ -247,6 +249,24 @@ def safe_mtime(p: pathlib.Path) -> float:
         return 0.0
 
 
+def safe_size(p: pathlib.Path) -> int:
+    try:
+        return p.stat().st_size
+    except OSError:
+        return -1
+
+
+def file_sha256(p: pathlib.Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        while True:
+            chunk = f.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def normalize_text(s: str) -> str:
     """Lowercase and collapse whitespace/hyphen line breaks for robust title matching."""
     s = s.lower().replace("-\n", "")
@@ -345,6 +365,26 @@ def cmd_locate(args: argparse.Namespace) -> int:
     candidates: list[pathlib.Path] = []
     weak: list[pathlib.Path] = []
 
+    # Tier 0: Exact file-size + SHA-256 content match (fast and filename-agnostic).
+    if args.match_file:
+        target_path = pathlib.Path(args.match_file).expanduser()
+        if not target_path.is_file():
+            print(f"ERROR: --match-file not found: {target_path}", file=sys.stderr)
+            return 1
+        try:
+            target_size = target_path.stat().st_size
+            size_matches = [p for p in all_pdfs if safe_size(p) == target_size]
+            if size_matches:
+                target_hash = file_sha256(target_path)
+                for p in size_matches:
+                    try:
+                        if file_sha256(p) == target_hash:
+                            candidates.append(p)
+                    except OSError:
+                        pass
+        except OSError as e:
+            print(f"WARNING: --match-file failed ({e}); falling back to metadata search.", file=sys.stderr)
+
     base_id, version = parse_arxiv(args.arxiv) if args.arxiv else ("", "")
     tokens = tokenize_query(args.query) if args.query else []
     pdftotext_bin = get_pdftotext()
@@ -357,7 +397,7 @@ def cmd_locate(args: argparse.Namespace) -> int:
         return page1_cache[p]
 
     # Tier 1: arXiv ID in filename (boundary-safe; requested version must match exactly).
-    if base_id:
+    if not candidates and base_id:
         by_id = [p for p in all_pdfs if contains_arxiv_exact(p.name, base_id)]
         if version:
             exact = [p for p in by_id if contains_arxiv_exact(p.name, base_id, version)]
@@ -720,6 +760,8 @@ def cmd_crop(args: argparse.Namespace) -> int:
     if pdftoppm_bin:
         def _crop_one(item: dict) -> pathlib.Path:
             name = item["name"]
+            if name.lower().endswith(".png"):
+                name = name[:-4]
             page = str(item["page"])
             x = str(item["x"])
             y = str(item["y"])
@@ -755,6 +797,8 @@ def cmd_crop(args: argparse.Namespace) -> int:
             page_pix_cache: dict[int, object] = {}
             for item in spec:
                 name = item["name"]
+                if name.lower().endswith(".png"):
+                    name = name[:-4]
                 pno = int(item["page"])
                 if pno not in page_pix_cache:
                     # Render the full visual page so crop pixel coordinates match inspect's
@@ -1248,6 +1292,11 @@ def main() -> int:
         help="arXiv ID, e.g. 2301.00001v1 (explicit versions are boundary-matched strictly)",
     )
     p_loc.add_argument("--query", default="", help="Title keywords")
+    p_loc.add_argument(
+        "--match-file",
+        default="",
+        help="Path to an existing/uploaded PDF to match by exact file size + SHA-256 hash before falling back to --arxiv/--query",
+    )
     p_loc.add_argument(
         "--max-scan",
         type=int,

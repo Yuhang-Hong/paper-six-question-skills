@@ -63,14 +63,17 @@ All Phase 1 modes reply **directly in chat** (no finalized note file yet):
    - **Reuse existing crops**: If a figure was already cropped earlier in `<WorkDir>/<short_name>_assets/`, link and reuse it directly without re-cropping.
    - **Skip** decorative or table-replaceable figures; **0 figures** is completely valid (especially in Skim / Fast Text-Only mode), skipping PDF lookup and cropping altogether.
 2. **Resolve the PDF Path (Skip `locate` Whenever Possible)**:
-   - If the user provided a local PDF path or the environment already exposes the uploaded attachment file path, **use it directly and do NOT run `locate`**.
-   - Only when cropping is needed and no usable PDF file path is available, run `locate` using the full arXiv ID (with version if known) and/or title keywords:
+   - **Priority 1 — Explicit Path**: If the user provided a local PDF path (e.g., pasted path, `@file` reference, or CLI/IDE drag-and-drop) or the environment already exposes the attachment file path, **use it directly and do NOT run `locate`**.
+   - **Priority 2 — Agent-Saved Uploaded Copy (Skip `locate` in Phase 1)**: When the user uploaded a PDF in chat without a path in the prompt text, check the agent's local upload cache first:
+     - **Antigravity**: check `<ArtifactDir>/.user_uploaded/` (or read `media[].uri` from the latest `USER_INPUT` entry in `<ArtifactDir>/.system_generated/logs/transcript.jsonl`). If a `.pdf` is found, use it directly for `inspect` and `crop` — **do NOT run `locate` during Phase 1**.
+     - **Other agents** (Claude Desktop / Cowork, Codex, Cursor, etc.): check the session's uploaded-files folder if one exists (e.g., `/mnt/user-data/uploads/` or any agent-managed upload cache) before searching external directories.
+   - **Priority 3 — Fallback `locate`**: Only when cropping is needed and neither Priority 1 nor Priority 2 yields a PDF path (e.g., user gave an arXiv ID or pasted text), run `locate` using the full arXiv ID (with version if known) and/or title keywords:
      ```bash
      python3 "<SKILL_DIR>/scripts/paper_note_helper.py" locate \
        --arxiv "<arxiv_id>" \
        --query "<title_keywords>"
      ```
-     *(Pass `--root "<dir>"` or set `PAPER_ROOTS` to target specific directories. On Windows use `python` or `py -3`. Explicit versions are boundary-matched strictly: `v2` never matches `v20` or `v1`. Exit codes: `0` = single unique verified match; `4` = `MULTI_MATCH` (multiple verified copies — show the paths and ask the user which copy/directory is preferred before treating any folder as `<orig_pdf_dir>`); `3` = `WEAK_MATCH` (unverified or different-version candidates — **ask the user to confirm before cropping from them**); `2` = not found. In sandboxed agents, try sandboxed first; if blocked outside workspace, retry the single locate/copy step unsandboxed and copy the PDF into `<WorkDir>/scratch/` so inspection and cropping run sandboxed. Remember `<orig_pdf_dir>` only when a single directory is uniquely confirmed.)*
+     *(Pass `--root "<dir>"` or set `PAPER_ROOTS` to target specific directories. Pass `--match-file "<uploaded_pdf>"` to match an uploaded copy against local libraries by exact file size + SHA-256 hash. On Windows use `python` or `py -3`. Explicit versions are boundary-matched strictly: `v2` never matches `v20` or `v1`. Exit codes: `0` = single unique verified match; `4` = `MULTI_MATCH` (multiple verified copies — show the paths and ask the user which copy/directory is preferred before treating any folder as `<orig_pdf_dir>`); `3` = `WEAK_MATCH` (unverified or different-version candidates — **ask the user to confirm before cropping from them**); `2` = not found. In sandboxed agents, try sandboxed first; if blocked outside workspace, retry the single locate/copy step unsandboxed and copy the PDF into `<WorkDir>/scratch/` so inspection and cropping run sandboxed. Remember `<orig_pdf_dir>` only when a single directory is uniquely confirmed.)*
 3. **Inspect & Crop Fast (120 DPI Preview → 200 DPI Crop, Parallel Visual Check)**:
    - Run `inspect` with `--dpi 200 --preview-dpi 120` on only the needed pages (multi-page runs in parallel). `--preview-dir` saves lightweight 120 DPI PNGs (`page_<N>_preview.png`, ~4× lighter for vision) while all reported coordinates (`px=...`) are already in the **200 DPI crop frame** (including rotated pages):
      ```bash
@@ -147,7 +150,7 @@ Triggered when the user says `"继续"`, `"讲启发和改法"`, etc.:
    - If the user asks to finalize/export directly (e.g., "定稿打包", "导出 wolai 笔记"), proceed straight to Destination Lookup and Step 2.2.
 4. **Optional Destination Lookup**:
    - If `<orig_pdf_dir>` is already known and uniquely confirmed, save the final `.zip` there.
-   - If `<orig_pdf_dir>` is not yet known and the user wants it saved next to the original PDF, run `locate` once:
+   - If `<orig_pdf_dir>` is not yet known and the user wants it saved next to the original PDF, run `locate` once (when working from an uploaded copy such as `<ArtifactDir>/.user_uploaded/...`, pass `--match-file "<uploaded_pdf>"` for fast, exact size + SHA-256 matching, optionally alongside `--arxiv`/`--query` as fallback):
      - Exit `0` (single unique verified match): copy the `.zip` into `<orig_pdf_dir>`.
      - Exit `4` (`MULTI_MATCH`, multiple verified copies in different directories): **never silently pick a directory** — list the matching directories and ask the user where to copy the `.zip` (or deliver `<WorkDir>/scratch/<short_name>_wolai.zip` directly).
      - Exit `2` / `3` (`NOT_FOUND` / unconfirmed `WEAK_MATCH`): **do not block export or guess a directory** — deliver `<WorkDir>/scratch/<short_name>_wolai.zip` directly in chat.

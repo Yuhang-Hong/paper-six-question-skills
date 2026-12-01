@@ -136,7 +136,7 @@ git clone https://github.com/Yuhang-Hong/paper-six-question-skills.git "$HOME\.a
 
 ### 3. 配置本地论文根目录（可选）
 
-默认自动检索 `~/Papers`、`~/Zotero`、`~/Downloads`、`~/Documents`、`~/Desktop`。如果你的论文放在自定义目录，可配置环境变量 `PAPER_ROOTS`（支持多路径），以便导出 `.zip` 时自动存到原 PDF 同级目录：
+直接上传 PDF 附件时，Phase 1 会优先读取 Agent 本地上传缓存直接裁图（免扫本地文献库）；仅在未上传 PDF（如只提供 arXiv 号）或 Phase 2 导出 `.zip` 需要通过文件哈希反查原 PDF 同级目录时才会检索本地根目录。默认检索 `~/Papers`、`~/Zotero`、`~/Downloads`、`~/Documents`、`~/Desktop`，如有自定义文献目录可配置环境变量 `PAPER_ROOTS`（支持多路径）：
 
 ```bash
 # macOS / Linux（写入 ~/.zshrc 或 ~/.bashrc）
