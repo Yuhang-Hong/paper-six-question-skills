@@ -23,6 +23,7 @@ locate exit codes: 0 = unique verified match, 2 = nothing found, 3 = only WEAK (
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
 import os
 import pathlib
@@ -97,6 +98,38 @@ def get_pdftotext() -> str | None:
             r"C:\Program Files\poppler\Library\bin\pdftotext.exe",
         ],
     )
+
+
+def get_pdfinfo() -> str | None:
+    return find_binary(
+        "pdfinfo",
+        [
+            "/opt/homebrew/bin/pdfinfo",
+            "/usr/local/bin/pdfinfo",
+            r"%LOCALAPPDATA%\Microsoft\WinGet\Links\pdfinfo.exe",
+            r"C:\Program Files\poppler\Library\bin\pdfinfo.exe",
+        ],
+    )
+
+
+def get_page_rotation(pdf: pathlib.Path, page: int, pdfinfo_bin: str | None) -> int | None:
+    """Return page rotation degrees (0/90/180/270) via pdfinfo without rendering pixels, or None if unavailable."""
+    if not pdfinfo_bin:
+        return None
+    try:
+        out = subprocess.check_output(
+            [pdfinfo_bin, "-f", str(page), "-l", str(page), str(pdf)],
+            text=True,
+            errors="ignore",
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+        m = re.search(rf"Page\s+{page}\s+rot:\s+(\d+)", out)
+        if m:
+            return int(m.group(1)) % 360
+    except Exception:
+        pass
+    return None
 
 
 def try_import_fitz():
@@ -413,6 +446,14 @@ def cmd_locate(args: argparse.Namespace) -> int:
     # Tier 4: page-1 content scan of recent PDFs (handles renamed PDFs without any OS index)
     if not candidates and (base_id or tokens) and args.max_scan > 0 and have_text_backend:
         recent_pdfs = sorted(all_pdfs, key=safe_mtime, reverse=True)[: args.max_scan]
+        if pdftotext_bin:
+            to_extract = [p for p in recent_pdfs if p not in page1_cache]
+            if len(to_extract) > 1:
+                workers = min(4, len(to_extract), os.cpu_count() or 2)
+                with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+                    futs = {ex.submit(extract_first_page_text, p, pdftotext_bin): p for p in to_extract}
+                    for fut, p in futs.items():
+                        page1_cache[p] = fut.result()
         content_hits: list[tuple[int, float, pathlib.Path]] = []
         for p in recent_pdfs:
             text = get_page1(p)
@@ -505,6 +546,8 @@ def render_page_png(pdf: pathlib.Path, page: int, dpi: int, out_png: pathlib.Pat
 def cmd_inspect(args: argparse.Namespace) -> int:
     pdf = pathlib.Path(args.pdf).expanduser()
     dpi = args.dpi
+    raw_preview_dpi = getattr(args, "preview_dpi", 120)
+    eff_preview_dpi = dpi if (not raw_preview_dpi or raw_preview_dpi <= 0) else min(dpi, raw_preview_dpi)
     pages = [int(p.strip()) for p in args.pages.split(",") if p.strip()]
     keywords = (
         [k.lower() for k in args.keywords.split(",")]
@@ -517,7 +560,13 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     try:
         pdftotext_bin = get_pdftotext()
         if pdftotext_bin:
-            for page in pages:
+            pdfinfo_bin = get_pdfinfo()
+            if preview_dir:
+                preview_dir.mkdir(parents=True, exist_ok=True)
+
+            def _inspect_poppler_page(page: int) -> tuple[list[str], list[str]]:
+                out_lines: list[str] = []
+                err_lines: list[str] = []
                 xml = subprocess.check_output(
                     [pdftotext_bin, "-bbox", "-f", str(page), "-l", str(page), str(pdf), "-"],
                     text=True,
@@ -525,29 +574,58 @@ def cmd_inspect(args: argparse.Namespace) -> int:
                 )
                 m = re.search(r'<page width="([^"]+)" height="([^"]+)">', xml)
                 if not m:
-                    continue
+                    return out_lines, err_lines
                 pw_pt, ph_pt = float(m.group(1)), float(m.group(2))
 
-                # Pixel size comes from the actually rendered page (handles /Rotate pages).
-                png_path = (preview_dir or tmp_dir) / f"page_{page}_preview.png"
-                rendered = render_page_png(pdf, page, dpi, png_path)
-                if rendered:
-                    iw, ih = png_size(png_path)
+                rot90 = False
+                prev_size: tuple[int, int] | None = None
+                png_path: pathlib.Path | None = None
+
+                if preview_dir:
+                    png_path = preview_dir / f"page_{page}_preview.png"
+                    if render_page_png(pdf, page, eff_preview_dpi, png_path):
+                        prev_w, prev_h = png_size(png_path)
+                        prev_size = (prev_w, prev_h)
+                        if abs(prev_w / prev_h - pw_pt / ph_pt) > 0.02:
+                            rot90 = True
                 else:
-                    iw, ih = round(pw_pt * dpi / 72.0), round(ph_pt * dpi / 72.0)
-                sx, sy = iw / pw_pt, ih / ph_pt
+                    rot_deg = get_page_rotation(pdf, page, pdfinfo_bin)
+                    if rot_deg is not None:
+                        rot90 = (rot_deg % 180) == 90
+                    else:
+                        probe_png = tmp_dir / f"page_{page}_probe.png"
+                        if render_page_png(pdf, page, 36, probe_png):
+                            pr_w, pr_h = png_size(probe_png)
+                            if abs(pr_w / pr_h - pw_pt / ph_pt) > 0.02:
+                                rot90 = True
+
                 # pdftotext -bbox quirk on /Rotate 90|270 pages: <page> size is UNROTATED,
                 # while word boxes are already in the ROTATED frame.
-                if rendered and abs(iw / ih - pw_pt / ph_pt) > 0.02:
-                    sx, sy = iw / ph_pt, ih / pw_pt
-                    print(
+                eff_w_pt = ph_pt if rot90 else pw_pt
+                eff_h_pt = pw_pt if rot90 else ph_pt
+                if prev_size is not None and eff_preview_dpi == dpi:
+                    iw, ih = prev_size
+                else:
+                    iw = round(eff_w_pt * dpi / 72.0)
+                    ih = round(eff_h_pt * dpi / 72.0)
+                sx, sy = iw / eff_w_pt, ih / eff_h_pt
+
+                if rot90:
+                    err_lines.append(
                         f"NOTE: page {page} is rotated 90/270 deg; coordinates match the "
-                        f"rendered page ({iw}x{ih}px).",
-                        file=sys.stderr,
+                        f"rendered page ({iw}x{ih}px)."
                     )
-                print(f"=== Page {page} ({iw}x{ih} px @ {dpi} DPI) ===")
-                if preview_dir and rendered:
-                    print(f"  PREVIEW: {png_path}")
+
+                if prev_size is not None and eff_preview_dpi != dpi:
+                    out_lines.append(
+                        f"=== Page {page} ({iw}x{ih} px @ {dpi} DPI; "
+                        f"preview {prev_size[0]}x{prev_size[1]} px @ {eff_preview_dpi} DPI) ==="
+                    )
+                else:
+                    out_lines.append(f"=== Page {page} ({iw}x{ih} px @ {dpi} DPI) ===")
+                if preview_dir and png_path and prev_size is not None:
+                    out_lines.append(f"  PREVIEW: {png_path}")
+
                 for line in xml.splitlines():
                     wm = re.search(
                         r'xMin="([^"]+)" yMin="([^"]+)" xMax="([^"]+)" yMax="([^"]+)">([^<]+)<',
@@ -562,29 +640,56 @@ def cmd_inspect(args: argparse.Namespace) -> int:
                         y1 = round(float(wm.group(2)) * sy)
                         x2 = round(float(wm.group(3)) * sx)
                         y2 = round(float(wm.group(4)) * sy)
-                        print(f"  {txt:18s} px=({x1},{y1},{x2},{y2})")
+                        out_lines.append(f"  {txt:18s} px=({x1},{y1},{x2},{y2})")
+                return out_lines, err_lines
+
+            if len(pages) > 1:
+                workers = min(4, len(pages), os.cpu_count() or 2)
+                with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+                    results = list(ex.map(_inspect_poppler_page, pages))
+            else:
+                results = [_inspect_poppler_page(p) for p in pages]
+
+            for out_lines, err_lines in results:
+                for el in err_lines:
+                    print(el, file=sys.stderr)
+                for ol in out_lines:
+                    print(ol)
             return 0
 
         fitz = try_import_fitz()
         if fitz is not None:
             scale = dpi / 72.0
-            mat = fitz.Matrix(scale, scale)
+            prev_mat = fitz.Matrix(eff_preview_dpi / 72.0, eff_preview_dpi / 72.0)
             with fitz.open(str(pdf)) as doc:
                 for page in pages:
                     if page < 1 or page > len(doc):
                         continue
                     pg = doc[page - 1]
-                    pix = pg.get_pixmap(matrix=mat, alpha=False)
-                    iw, ih = pix.width, pix.height
                     rect = pg.rect  # rotation-aware visual rectangle
+                    iw = round(rect.width * scale)
+                    ih = round(rect.height * scale)
+                    prev_size: tuple[int, int] | None = None
+                    png_path: pathlib.Path | None = None
+                    if preview_dir:
+                        preview_dir.mkdir(parents=True, exist_ok=True)
+                        pix = pg.get_pixmap(matrix=prev_mat, alpha=False)
+                        prev_size = (pix.width, pix.height)
+                        if eff_preview_dpi == dpi:
+                            iw, ih = pix.width, pix.height
+                        png_path = preview_dir / f"page_{page}_preview.png"
+                        pix.save(str(png_path))
                     sx = iw / rect.width if rect.width else scale
                     sy = ih / rect.height if rect.height else scale
                     rot_mat = pg.rotation_matrix
-                    print(f"=== Page {page} ({iw}x{ih} px @ {dpi} DPI) ===")
-                    if preview_dir:
-                        preview_dir.mkdir(parents=True, exist_ok=True)
-                        png_path = preview_dir / f"page_{page}_preview.png"
-                        pix.save(str(png_path))
+                    if prev_size is not None and eff_preview_dpi != dpi:
+                        print(
+                            f"=== Page {page} ({iw}x{ih} px @ {dpi} DPI; "
+                            f"preview {prev_size[0]}x{prev_size[1]} px @ {eff_preview_dpi} DPI) ==="
+                        )
+                    else:
+                        print(f"=== Page {page} ({iw}x{ih} px @ {dpi} DPI) ===")
+                    if png_path is not None:
                         print(f"  PREVIEW: {png_path}")
                     # PyMuPDF get_text("words") returns unrotated coordinates; multiply by
                     # pg.rotation_matrix to align 1:1 with the rendered visual page pixels.
@@ -613,7 +718,7 @@ def cmd_crop(args: argparse.Namespace) -> int:
     pdftoppm_bin = get_pdftoppm()
 
     if pdftoppm_bin:
-        for item in spec:
+        def _crop_one(item: dict) -> pathlib.Path:
             name = item["name"]
             page = str(item["page"])
             x = str(item["x"])
@@ -629,7 +734,16 @@ def cmd_crop(args: argparse.Namespace) -> int:
                     "-singlefile", str(pdf), str(prefix),
                 ]
             )
-            out_file = out_dir / f"{name}.png"
+            return out_dir / f"{name}.png"
+
+        if len(spec) > 1:
+            workers = min(4, len(spec), os.cpu_count() or 2)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+                out_files = list(ex.map(_crop_one, spec))
+        else:
+            out_files = [_crop_one(item) for item in spec]
+
+        for out_file in out_files:
             print(f"CROPPED: {out_file} ({out_file.stat().st_size} bytes)")
         return 0
 
@@ -1145,12 +1259,18 @@ def main() -> int:
     p_ins = sub.add_parser("inspect", help="Inspect figure/table bounding boxes")
     p_ins.add_argument("--pdf", required=True)
     p_ins.add_argument("--pages", required=True, help="Comma-separated 1-based page numbers")
-    p_ins.add_argument("--dpi", type=int, default=250)
+    p_ins.add_argument("--dpi", type=int, default=200, help="Target crop coordinate DPI (default: 200)")
     p_ins.add_argument("--keywords", default="")
     p_ins.add_argument(
         "--preview-dir",
         default="",
-        help="If set, save page_<N>_preview.png (full page at --dpi; pixels match crop coordinates)",
+        help="If set, save lightweight page_<N>_preview.png (rendered at --preview-dpi; coordinates always reported at --dpi)",
+    )
+    p_ins.add_argument(
+        "--preview-dpi",
+        type=int,
+        default=120,
+        help="DPI for preview PNGs when --preview-dir is set (default: 120, clamped to <= --dpi; 0 = same as --dpi)",
     )
     p_ins.set_defaults(func=cmd_inspect)
 
@@ -1158,7 +1278,7 @@ def main() -> int:
     p_crop.add_argument("--pdf", required=True)
     p_crop.add_argument("--out-dir", required=True)
     p_crop.add_argument("--spec", required=True, help="Path to JSON crop spec")
-    p_crop.add_argument("--dpi", type=int, default=250)
+    p_crop.add_argument("--dpi", type=int, default=200, help="Crop DPI (default: 200)")
     p_crop.set_defaults(func=cmd_crop)
 
     p_pack = sub.add_parser("pack", help="Pack wolai-ready ZIP with relative ./assets/")

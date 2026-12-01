@@ -43,21 +43,22 @@ Use the 6 questions as a flexible outline rather than a rigid wall of text:
 1. **Focused Q&A Mode (定向提问)** — when the user asks a specific question (e.g., "只讲图 2", "图 2 的横轴是什么", "它比 SOTA 多做了什么", "这个公式怎么推导"):
    - **Fast-path rule (overrides Steps 1.4–1.5 full-note defaults)**: Answer that exact question directly in chat with only the figure(s) needed (0–1 figure via Step 1.3 if helpful), anchored to exact sections/figures/tables. When embedding a figure, **point directly to its visual regions, arrows, axes, or curves** instead of just translating the caption. Do **not** generate a full 6-question draft note, do **not** append generic follow-up hooks, and do **not** append a wolai export reminder unless the user later asks for a full note or export. You may add one short optional sentence offering to expand into the 6-question breakdown if desired.
 2. **Skim Mode (3问速读)** — triggered by "速读", "快速看", "3问", "筛文献":
-   - Answer **Q1 (Problem & Baseline → Delta)**, **Q2 (Plain Intuition & Core Idea)**, and **Q6 (Takeaway / Relevance)** concisely (crop at most 1–2 key overview figures if genuinely helpful, or keep text-only).
+   - Answer **Q1 (Problem & Baseline → Delta)**, **Q2 (Plain Intuition & Core Idea)**, and **Q6 (Takeaway / Relevance)** concisely. **Default to 0 cropped figures (1-turn fast delivery)** unless the user explicitly asks for figures.
 3. **Standard Deep Read (6问精读, Default)** — triggered by general paper reading/dissection requests:
-   - Answer all **6 questions (Q1–Q6)** with **comprehension first, sharp critique second** — make Q1–Q3 crystal clear before critiquing, and selectively embed only figures that genuinely aid comprehension (0 to N figures; never crop all figures).
+   - Answer all **6 questions (Q1–Q6)** with **comprehension first, sharp critique second** — make Q1–Q3 crystal clear before critiquing, and keep the initial pass to **at most 1–2 essential figures** (leave extra plots for on-demand follow-up cropping).
 4. **Critique & Ideation Mode (挑刺 / 找 Idea)** — triggered by "挑刺", "找问题", "找Idea", "边界", "局限性":
-   - Give a 2-sentence recap of Q1–Q2 (including the Baseline → Delta anchor), then devote most depth to **Q3 (Evidence audit)**, **Q4 (Assumptions & Necessity)**, **Q5 (Limitations & Failure Modes)**, and **Q6 (How to improve)**, cropping only figures that directly illuminate key evidence or failure modes.
+   - Give a 2-sentence recap of Q1–Q2 (including the Baseline → Delta anchor), then devote most depth to **Q3 (Evidence audit)**, **Q4 (Assumptions & Necessity)**, **Q5 (Limitations & Failure Modes)**, and **Q6 (How to improve)**, cropping at most 1–2 figures that directly illuminate key evidence or failure modes.
 
 - **Reader-Friendly Terminology Calibration (All Modes)**: By default, write so a reader from an adjacent subfield can follow without looking up every prior acronym — briefly gloss unfamiliar baseline names or technical terms on first mention. Switch to terse expert shorthand only if the user explicitly asks for it.
+- **Fast Text-Only Option**: If the user asks for "极速读", "快速版", or "先不裁图", skip Step 1.3 (`locate`/`inspect`/`crop`) completely and deliver in a single turn.
 
 ### Step 1.3: Selective Figure Decision & Optional Local PDF Lookup
-1. **Strict Value-Based Figure Selection (Do NOT crop all figures)**:
-   - Judge which figures **genuinely help the user understand** the paper's core problem, architecture/dataflow, or critical evidence/failure modes (typically motivation comparisons or method diagrams).
+1. **Strict Value-Based Figure Budget (Default 0–2 Figures on Initial Pass)**:
+   - On the initial read, cap cropping at **0–2 essential figures** (typically **1 architecture/workflow diagram**, plus at most **1 motivation/comparison figure**). Defer secondary experiment/ablation curves to follow-up turns on demand.
    - **Skip** redundant, low-information, decorative, or easily summarized figures (e.g., routine hyperparameter curves or simple bar charts that one sentence/table explains better).
-   - **Zero figures is completely valid**: If no figure meaningfully aids comprehension, **skip PDF locating and cropping altogether** and deliver a clean text + table note.
-2. **Resolve the PDF Path (Only When Needed)**:
-   - If the user provided a local PDF path or the environment already exposes the uploaded attachment file path, use it directly.
+   - **Zero figures is completely valid**: If no figure meaningfully aids comprehension (or in Skim / Fast Text-Only mode), **skip PDF locating and cropping altogether** and deliver immediately.
+2. **Resolve the PDF Path (Skip `locate` Whenever Possible)**:
+   - If the user provided a local PDF path or the environment already exposes the uploaded attachment file path, **use it directly and do NOT run `locate`**.
    - Only when cropping is needed and no usable PDF file path is available, run `locate` using the full arXiv ID (with version if known) and/or title keywords:
      ```bash
      python3 "<SKILL_DIR>/scripts/paper_note_helper.py" locate \
@@ -65,26 +66,27 @@ Use the 6 questions as a flexible outline rather than a rigid wall of text:
        --query "<title_keywords>"
      ```
      *(Pass `--root "<dir>"` or set `PAPER_ROOTS` to target specific directories. On Windows use `python` or `py -3`. Explicit versions are boundary-matched strictly: `v2` never matches `v20` or `v1`. Exit codes: `0` = single unique verified match; `4` = `MULTI_MATCH` (multiple verified copies — show the paths and ask the user which copy/directory is preferred before treating any folder as `<orig_pdf_dir>`); `3` = `WEAK_MATCH` (unverified or different-version candidates — **ask the user to confirm before cropping from them**); `2` = not found. In sandboxed agents, try sandboxed first; if blocked outside workspace, retry the single locate/copy step unsandboxed and copy the PDF into `<WorkDir>/scratch/` so inspection and cropping run sandboxed. Remember `<orig_pdf_dir>` only when a single directory is uniquely confirmed.)*
-3. **Inspect & Crop ONLY the Selected Helpful Figures**:
-   - Run `inspect` at 250 DPI on only the needed pages. `--preview-dir` saves a full-page PNG (`page_<N>_preview.png`) at the same DPI so its pixel coordinates match `crop` 1:1 (including rotated pages); inspect it via `read_file` to read the four edges of each figure directly:
+3. **Inspect & Crop Fast (120 DPI Preview → 200 DPI Crop, Parallel Visual Check)**:
+   - Run `inspect` with `--dpi 200 --preview-dpi 120` on only the needed pages (multi-page runs in parallel). `--preview-dir` saves lightweight 120 DPI PNGs (`page_<N>_preview.png`, ~4× lighter for vision) while all reported coordinates (`px=...`) are already in the **200 DPI crop frame** (including rotated pages):
      ```bash
      python3 "<SKILL_DIR>/scripts/paper_note_helper.py" inspect \
-       --pdf "<scratch_pdf>" --pages "1,3" --dpi 250 --preview-dir "<WorkDir>/scratch/preview"
+       --pdf "<scratch_pdf>" --pages "1,3" --dpi 200 --preview-dpi 120 --preview-dir "<WorkDir>/scratch/preview"
      ```
-   - Write a JSON crop spec (`[{name, page, x, y, w, h}, ...]`) excluding redundant English figure captions, and run `crop` into `<WorkDir>/<short_name>_assets/`:
+   - **Batch-inspect all preview PNGs in ONE parallel turn** (`read_file` in parallel, never sequentially) to read the four edges of each figure, write a single JSON crop spec (`[{name, page, x, y, w, h}, ...]`) excluding redundant English captions, and run `crop` (multi-figure runs in parallel) into `<WorkDir>/<short_name>_assets/`:
      ```bash
      python3 "<SKILL_DIR>/scripts/paper_note_helper.py" crop \
-       --pdf "<scratch_pdf>" --out-dir "<WorkDir>/<short_name>_assets" --spec "<spec_json>" --dpi 250
+       --pdf "<scratch_pdf>" --out-dir "<WorkDir>/<short_name>_assets" --spec "<spec_json>" --dpi 200
      ```
-   - **Mandatory Visual Check**: Inspect **every** cropped PNG (via `read_file` or image viewer) to confirm zero clipping and crisp legibility. Re-crop any imperfect figure before delivering.
+   - **Parallel Visual Check**: Inspect **all** cropped PNGs **in parallel in a single turn** (`read_file` in parallel) to confirm zero clipping and crisp legibility. Re-crop only if a figure is actually clipped or unreadable.
    - *(Fallback: If no local PDF is available for cropping, inform the user briefly and place clean figure hints `> [建议对照原文 Fig. X（Page Y）]` without blocking the reading.)*
 
 ### Step 1.4: The 6-Question Framework & Illustrated Draft Preview
 *(Applies to **Skim**, **Standard Deep Read**, and **Critique** modes; **skip in Focused Q&A mode**.)*
 
-Read [references/wolai-template.md](./references/wolai-template.md) and draft the structured analysis (flat Q1–Q6 headings without tier groupings, keeping **延伸追问（Follow-up Hooks）** at the end). Follow two core readability principles:
+Read [references/wolai-template.md](./references/wolai-template.md) and draft the structured analysis (flat Q1–Q6 headings without tier groupings, keeping **延伸追问（Follow-up Hooks）** at the end). Follow three core readability & speed principles:
 - **Guided Visual Reading (指图导读)**: Whenever a figure is embedded (here or in follow-up turns), **do NOT merely translate its English caption**. Pair it with 2–3 concise bullets (**怎么看这张图**) mapping specific visual blocks, arrows, colors, axes, or curves directly to the method modules, equations, or claims.
 - **Comprehension First, Sharpness Over Quota (读懂优先，批判宁缺毋滥)**: Spend primary clarity budget on Q1–Q3 so the reader genuinely grasps how the paper works. In Q4–Q6, highlight **1–2 paper-specific, mechanism-grounded hard insights**; **do NOT pad with generic AI reviewer clichés** (e.g., "超参数偏多", "未报多次随机种子方差", "未测更大规模/其他任务", "推理/训练开销增加") unless the paper's own data or structure directly exposes that specific failure or undercuts a core claim.
+- **3-Minute Scan Budget (精炼篇幅，提速生成与扫读)**: Aim for **~800–1200 Chinese characters** on the initial Phase 1 draft so both generation and human scanning stay crisp: keep Toy Walkthrough to **3–4 crisp numbered lines**, Symbol Table to **3–5 core symbols**, and Q4–Q6 to **1–2 points each (<= 2 sentences per point)**. Save exhaustive derivations and appendix details for follow-up turns.
 
 1. **Q1. 真问题是什么？（Problem & Motivation）** — Concrete pain point, whether it is a genuine bottleneck, plus a tight **3-line "旧做法 vs 本文改动（Baseline → Delta）"** anchor bridging into Q2:
    - *前人基线怎么干* (1–2 plain lines explaining the prior mainstream pipeline; gloss unfamiliar acronyms on first use);

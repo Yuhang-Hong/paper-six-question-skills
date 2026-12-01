@@ -15,8 +15,8 @@ Use this template in **Phase 1** to generate the illustrated reading draft (embe
 ## Markdown Structure (wolai-friendly)
 
 - Use standard GFM tables, standard LaTeX (`$...$` inline, `$$...$$` display), and standard `>` blockquotes (avoid GitHub-only `[!WARNING]` syntax in the exported wolai `.md`; convert it to `> **⚠️ ...**`).
-- **Selective Figure & Guided Reading Rule**: Embed a figure ONLY when it genuinely clarifies the problem, architecture/dataflow, or critical evidence/failure mode (do NOT crop all figures). Whenever a figure is embedded, pair it with 2–3 **怎么看这张图** bullets mapping specific visual blocks/arrows/curves directly to the prose and equations — never just translate the English caption.
-- **Comprehension First & Anti-Boilerplate Rule**: Gloss unfamiliar baseline acronyms on first use; walk through one concrete sample in Q2 before/alongside equations; keep Q4–Q6 focused on 1–2 sharp, paper-specific insights without generic reviewer boilerplate.
+- **Selective Figure & Guided Reading Rule**: Cap the initial read at **0–2 essential figures** (typically the architecture diagram + at most 1 motivation figure; defer secondary plots to follow-up turns). Whenever a figure is embedded, pair it with 2–3 **怎么看这张图** bullets mapping specific visual blocks/arrows/curves directly to the prose and equations — never just translate the English caption.
+- **Comprehension First, Concise Budget & Anti-Boilerplate Rule**: Aim for **~800–1200 Chinese characters** on the initial draft (3-minute scan): gloss unfamiliar baseline acronyms on first use; keep the Q2 concrete walkthrough to **3–4 crisp lines** and symbol table to **3–5 core symbols**; keep Q4–Q6 focused on **1–2 sharp, paper-specific insights** (<= 2 sentences each) without generic reviewer boilerplate.
 - In the **preview**, use absolute paths inside `<WorkDir>/<short_name>_assets/` (`![caption](/abs/path/to/assets/fig1.png)`).
 - In the **wolai `.zip`**, the helper script rewrites image paths to relative `./assets/figX.png` so wolai uploads them automatically on ZIP import.
 
