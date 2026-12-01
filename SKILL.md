@@ -41,13 +41,15 @@ This skill follows a **Two-Phase Workflow**:
 ### Step 1.2: Adapt Reading Depth to the User's Request
 Use the 6 questions as a flexible outline rather than a rigid wall of text:
 1. **Focused Q&A Mode (定向提问)** — when the user asks a specific question (e.g., "只讲图 2", "图 2 的横轴是什么", "它比 SOTA 多做了什么", "这个公式怎么推导"):
-   - **Fast-path rule (overrides Steps 1.4–1.5 full-note defaults)**: Answer that exact question directly in chat with only the figure(s) needed (0–1 figure via Step 1.3 if helpful), anchored to exact sections/figures/tables. Do **not** generate a full 6-question draft note, do **not** append generic follow-up hooks, and do **not** append a wolai export reminder unless the user later asks for a full note or export. You may add one short optional sentence offering to expand into the 6-question breakdown if desired.
+   - **Fast-path rule (overrides Steps 1.4–1.5 full-note defaults)**: Answer that exact question directly in chat with only the figure(s) needed (0–1 figure via Step 1.3 if helpful), anchored to exact sections/figures/tables. When embedding a figure, **point directly to its visual regions, arrows, axes, or curves** instead of just translating the caption. Do **not** generate a full 6-question draft note, do **not** append generic follow-up hooks, and do **not** append a wolai export reminder unless the user later asks for a full note or export. You may add one short optional sentence offering to expand into the 6-question breakdown if desired.
 2. **Skim Mode (3问速读)** — triggered by "速读", "快速看", "3问", "筛文献":
-   - Answer **Q1 (Problem)**, **Q2 (Core Idea)**, and **Q6 (Takeaway / Relevance)** concisely (crop at most 1–2 key overview figures if genuinely helpful, or keep text-only).
+   - Answer **Q1 (Problem & Baseline → Delta)**, **Q2 (Plain Intuition & Core Idea)**, and **Q6 (Takeaway / Relevance)** concisely (crop at most 1–2 key overview figures if genuinely helpful, or keep text-only).
 3. **Standard Deep Read (6问精读, Default)** — triggered by general paper reading/dissection requests:
-   - Answer all **6 questions (Q1–Q6)**, selectively embedding only figures that genuinely aid comprehension (0 to N figures; never crop all figures).
+   - Answer all **6 questions (Q1–Q6)** with **comprehension first, sharp critique second** — make Q1–Q3 crystal clear before critiquing, and selectively embed only figures that genuinely aid comprehension (0 to N figures; never crop all figures).
 4. **Critique & Ideation Mode (挑刺 / 找 Idea)** — triggered by "挑刺", "找问题", "找Idea", "边界", "局限性":
-   - Give a 2-sentence recap of Q1–Q2, then devote most depth to **Q3 (Evidence audit)**, **Q4 (Assumptions & Necessity)**, **Q5 (Limitations & Failure Modes)**, and **Q6 (How to improve)**, cropping only figures that directly illuminate key evidence or failure modes.
+   - Give a 2-sentence recap of Q1–Q2 (including the Baseline → Delta anchor), then devote most depth to **Q3 (Evidence audit)**, **Q4 (Assumptions & Necessity)**, **Q5 (Limitations & Failure Modes)**, and **Q6 (How to improve)**, cropping only figures that directly illuminate key evidence or failure modes.
+
+- **Reader-Friendly Terminology Calibration (All Modes)**: By default, write so a reader from an adjacent subfield can follow without looking up every prior acronym — briefly gloss unfamiliar baseline names or technical terms on first mention. Switch to terse expert shorthand only if the user explicitly asks for it.
 
 ### Step 1.3: Selective Figure Decision & Optional Local PDF Lookup
 1. **Strict Value-Based Figure Selection (Do NOT crop all figures)**:
@@ -80,15 +82,25 @@ Use the 6 questions as a flexible outline rather than a rigid wall of text:
 ### Step 1.4: The 6-Question Framework & Illustrated Draft Preview
 *(Applies to **Skim**, **Standard Deep Read**, and **Critique** modes; **skip in Focused Q&A mode**.)*
 
-Read [references/wolai-template.md](./references/wolai-template.md) and draft the structured analysis (flat Q1–Q6 headings without tier groupings, keeping **延伸追问（Follow-up Hooks）** at the end):
+Read [references/wolai-template.md](./references/wolai-template.md) and draft the structured analysis (flat Q1–Q6 headings without tier groupings, keeping **延伸追问（Follow-up Hooks）** at the end). Follow two core readability principles:
+- **Guided Visual Reading (指图导读)**: Whenever a figure is embedded (here or in follow-up turns), **do NOT merely translate its English caption**. Pair it with 2–3 concise bullets (**怎么看这张图**) mapping specific visual blocks, arrows, colors, axes, or curves directly to the method modules, equations, or claims.
+- **Comprehension First, Sharpness Over Quota (读懂优先，批判宁缺毋滥)**: Spend primary clarity budget on Q1–Q3 so the reader genuinely grasps how the paper works. In Q4–Q6, highlight **1–2 paper-specific, mechanism-grounded hard insights**; **do NOT pad with generic AI reviewer clichés** (e.g., "超参数偏多", "未报多次随机种子方差", "未测更大规模/其他任务", "推理/训练开销增加") unless the paper's own data or structure directly exposes that specific failure or undercuts a core claim.
 
-1. **Q1. 真问题是什么？（Problem & Motivation）** — Concrete pain point, where prior work fails, whether it is a genuine bottleneck; embed a motivation/comparison figure only if helpful.
-2. **Q2. 核心直觉与方法是什么？（Core Idea & Method）** — Start with a **one-sentence plain-language intuition**, then break into 2–4 logical modules/formulas; embed the architecture/workflow figure if helpful.
+1. **Q1. 真问题是什么？（Problem & Motivation）** — Concrete pain point, whether it is a genuine bottleneck, plus a tight **3-line "旧做法 vs 本文改动（Baseline → Delta）"** anchor bridging into Q2:
+   - *前人基线怎么干* (1–2 plain lines explaining the prior mainstream pipeline; gloss unfamiliar acronyms on first use);
+   - *卡在哪一步* (exact failure point in that baseline);
+   - *本文只改了哪一刀* (the minimal conceptual change introduced by this paper).
+   - Embed a motivation/comparison figure only if helpful (with **怎么看这张图**).
+2. **Q2. 核心直觉与方法是什么？（Core Idea & Method）** — Make the mechanism truly click before/alongside math:
+   - **Plain-language intuition**: 1–2 short everyday sentences with **no jargon stacking** (gloss unavoidable terms in parentheses).
+   - **Concrete Single-Sample Walkthrough (具体样本端到端走查)**: Trace **one concrete input example** step-by-step from input → intermediate states → output, and explicitly note **train vs. inference differences**. *(For pure theory/survey papers without a data pipeline, give one minimal toy case or counterexample showing the theorem/taxonomy in action.)*
+   - **Symbol & Shape Quick Reference (符号与维度速查)** *(whenever equations appear)*: Briefly define the 3–6 key symbols (meaning + tensor shape/type, and how they differ from the baseline) so no notation is left unexplained.
+   - Break into 2–4 logical modules/formulas; embed the architecture/workflow figure if helpful, with **怎么看这张图** tying diagram blocks/arrows directly to the modules and equations.
 3. **Q3. 核心证据到底证明了什么？（Evidence & Support）** — Adapt to paper type:
-   - *Empirical / ML / Systems papers*: Quantitative table (benchmarks, metrics, baselines, `Table`/`Fig.` citations) + ablation & reporting rigor audit; embed a key result plot only if it conveys trends better than a table.
+   - *Empirical / ML / Systems papers*: Quantitative table (benchmarks, metrics, baselines, `Table`/`Fig.` citations) + ablation & reporting rigor audit; embed a key result plot only if it conveys trends better than a table (with **怎么看这张图** calling out the decisive curves/regions).
    - *Theory / Survey / Design papers*: Core theorems/proofs and which assumptions they depend on, tightness/failure bounds, or architectural trade-offs with exact section/theorem citations.
-4. **Q4. 核心假设与设计是否必要？（Assumptions & Necessity）** — Explicit/implicit assumptions, necessity evaluation, and boundary conditions where simpler baselines suffice.
-5. **Q5. 代价与失效边界在哪里？（Limitations & Trade-offs）** — Explicitly separate **论文 / 实验直接暴露的不足** (with citations and figures only if informative) from **基于方法结构的分析推断**.
+4. **Q4. 核心假设与设计是否必要？（Assumptions & Necessity）** — 1–2 decisive implicit/explicit assumptions, necessity evaluation, and the exact boundary conditions where simpler baselines suffice.
+5. **Q5. 代价与失效边界在哪里？（Limitations & Trade-offs）** — Explicitly separate **论文 / 实验直接暴露的不足** (with citations and figures only if informative) from **基于方法结构的分析推断**; keep to the 1–2 sharpest paper-specific failure modes (no boilerplate padding).
 6. **Q6. 启发与下一步怎么改？（Takeaway & Next Steps）** — 1–2 transferable ideas + 1–2 concrete improvement directions targeting Q5's biggest limitation.
 
 ### Step 1.5: Phase 1 Delivery & Multi-Turn Follow-up Rules

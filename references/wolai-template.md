@@ -15,14 +15,15 @@ Use this template in **Phase 1** to generate the illustrated reading draft (embe
 ## Markdown Structure (wolai-friendly)
 
 - Use standard GFM tables, standard LaTeX (`$...$` inline, `$$...$$` display), and standard `>` blockquotes (avoid GitHub-only `[!WARNING]` syntax in the exported wolai `.md`; convert it to `> **⚠️ ...**`).
-- **Selective Figure Rule**: Embed a figure ONLY when it genuinely clarifies the problem, architecture/dataflow, or critical evidence/failure mode. Do NOT crop all figures from the paper; omit images cleanly in any section (or the entire note) where prose or a table explains the point better.
+- **Selective Figure & Guided Reading Rule**: Embed a figure ONLY when it genuinely clarifies the problem, architecture/dataflow, or critical evidence/failure mode (do NOT crop all figures). Whenever a figure is embedded, pair it with 2–3 **怎么看这张图** bullets mapping specific visual blocks/arrows/curves directly to the prose and equations — never just translate the English caption.
+- **Comprehension First & Anti-Boilerplate Rule**: Gloss unfamiliar baseline acronyms on first use; walk through one concrete sample in Q2 before/alongside equations; keep Q4–Q6 focused on 1–2 sharp, paper-specific insights without generic reviewer boilerplate.
 - In the **preview**, use absolute paths inside `<WorkDir>/<short_name>_assets/` (`![caption](/abs/path/to/assets/fig1.png)`).
 - In the **wolai `.zip`**, the helper script rewrites image paths to relative `./assets/figX.png` so wolai uploads them automatically on ZIP import.
 
 ```markdown
 # <Exact Paper Title>（<Venue Year>）
 
-> **一句话总结**：<One-sentence plain-language synthesis of problem + core mechanism>
+> **一句话总结**：<One-sentence plain-language synthesis of problem + core mechanism (no jargon stack)>
 
 ## 论文信息卡片
 
@@ -38,18 +39,42 @@ Use this template in **Phase 1** to generate the illustrated reading draft (embe
 ---
 
 ## Q1. 真问题是什么？（Problem & Motivation）
-- ...
+- **痛点与真问题判定**：...（首次出现陌生基线/缩略语时顺手用括号解释）
+
+> **旧做法 vs 本文改动（Baseline → Delta）**
+> - **前人基线怎么干**：<1–2 句白话交代主流旧做法的完整链路>
+> - **卡在哪一步**：<旧链路具体在哪一环失效>
+> - **本文只改了哪一刀**：<本文最小的核心改动>
+
 <!-- Optional: embed Fig. 1 only if it helps understand the problem -->
 ![Fig. 1 <中文图注>](./assets/fig1.png)
-*图 1（原论文 Fig. 1）：<简明解读>*
+- **怎么看这张图（原论文 Fig. 1）**：
+  - <指出图中左/中/右哪个区域对应旧做法失败点>
+  - <指出新做法在哪一步绕开了该问题>
 
 ## Q2. 核心直觉与方法是什么？（Core Idea & Method）
-> **核心直觉**：<一句话大白话>
+> **核心直觉**：<1–2 句真正的大白话或类比，不堆砌黑话>
 
 <!-- Optional: embed Fig. 2 only if it helps understand the architecture -->
 ![Fig. 2 <中文图注>](./assets/fig2.png)
-*图 2（原论文 Fig. 2）：<简明解读>*
+- **怎么看这张图（原论文 Fig. 2）**：
+  - <图左/上哪个模块是输入或冻结骨干，对应正文哪一节>
+  - <图中间哪条实线/分支对应核心公式 Eq. X，数据如何流向输出>
+  - <哪条虚线/损失模块仅在训练时生效、推理时无需运行>
 
+### 具体样本走查（Toy Walkthrough）
+*(拿 1 条具体输入样本从头走到尾；纯理论/综述论文改用 1 个极简反例或具体样例展示定理/分类如何起作用)*
+1. **输入样本**：假设输入是 `<具体例子>`...
+2. **前向推理怎么算**：Step 1 → Step 2 → 输出结果（与旧基线算出来的区别在于...）
+3. **训练 vs 推理差异**：训练时额外计算 `<损失/正则>`，推理时仅需 `<精简路径>`。
+
+### 关键符号与维度速查
+*(正文出现核心公式时保留；无复杂公式可省略)*
+| 符号 | 含义与维度 / 类型 | 与基线的区别 |
+| :--- | :--- | :--- |
+| $...$ | <含义及张量形状，如 $\in \mathbb{R}^d$> | <相对旧做法变了什么> |
+
+### 核心模块与公式
 1. ...
 2. ...
 
@@ -59,20 +84,25 @@ Use this template in **Phase 1** to generate the illustrated reading draft (embe
 | :--- | :--- | :---: | :---: | :--- |
 | ... | ... | ... | ... | ... |
 
-> **⚠️ 证据与严谨性核查**：<Ablation verification, proof assumptions, or any reporting gaps/inconsistencies>
+<!-- Optional: embed a key result plot only if trends beat a table -->
+<!-- Pair with 2–3 bullets under **怎么看这张图** pointing to exact curves/axes/inflection points -->
+
+> **⚠️ 证据与严谨性核查**：<Ablation verification, proof assumptions, or any concrete reporting gaps/inconsistencies>
 
 ## Q4. 核心假设与设计是否必要？（Assumptions & Necessity）
-- （整合多轮对话中对“是否必要 / 边界条件”的深入讨论）
+*(聚焦 1–2 个决定成败的关键假设与退化边界；不凑泛化套话)*
+- ...
 
 ## Q5. 代价与失效边界在哪里？（Limitations & Trade-offs）
+*(宁缺毋滥：只写 1–2 个真正打在方法或实验七寸上的硬伤，严禁凑“超参数多/未报方差/难扩其他任务”等万能模板句，除非原文数据直接暴露)*
 ### 1. 论文 / 实验直接暴露的不足
 - ...
 ### 2. 基于方法结构的分析推断
 - ...
 
 ## Q6. 启发与下一步怎么改？（Takeaway & Next Steps）
-- **可迁移思想**：...
-- **针对 Q5 的改进方向**：...
+- **可迁移思想**：...（1–2 条）
+- **针对 Q5 的具体改进方向**：...（1–2 条，直接对准最痛的失效边界）
 
 ---
 
