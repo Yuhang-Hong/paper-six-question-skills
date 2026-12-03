@@ -4,27 +4,28 @@ description: >-
   Default skill for reading, explaining, understanding, and critically dissecting
   academic papers (PDF, arXiv, pasted text) interactively in chat using a
   6-question framework (problem, core idea, evidence, necessity, limitations,
-  takeaway), with on-demand figure cropping and optional wolai Markdown .zip
-  export when finalized. Trigger on general paper reading and explanation
-  requests such as "帮我讲解这篇论文", "讲讲这篇论文/paper", "带我读这篇论文",
-  "解读这篇论文", "读论文", "精读论文", "帮我拆解这篇论文", "这篇论文讲了什么",
-  "六问读论文", "3问速读/速读", "分析优缺点/局限", "挑刺", "找Idea和边界", or
-  targeted questions about a paper's figures, tables, or formulas. Finalize/export
-  triggers: "整理成笔记", "定型笔记", "导出笔记", "生成wolai笔记", "定稿打包".
-  Not for full-text bilingual translation or side-by-side Chinese-English reading
-  (use nature-reader) or formal mock peer review (use nature-reviewer).
+  takeaway), with on-demand figure cropping and portable Markdown (+ relative
+  assets) or wolai .zip export when finalized. Trigger on general paper reading
+  and explanation requests such as "帮我讲解这篇论文", "讲讲这篇论文/paper",
+  "带我读这篇论文", "解读这篇论文", "读论文", "精读论文", "帮我拆解这篇论文",
+  "这篇论文讲了什么", "六问读论文", "3问速读/速读", "分析优缺点/局限", "挑刺",
+  "找Idea和边界", or targeted questions about a paper's figures, tables, or
+  formulas. Finalize/export triggers: "整理成笔记", "定型笔记", "导出笔记",
+  "导出markdown", "导出md", "生成wolai笔记", "定稿打包". Not for full-text
+  bilingual translation or side-by-side Chinese-English reading (use
+  nature-reader) or formal mock peer review (use nature-reviewer).
 ---
 
-# Paper Six-Questions Critical Reader & wolai Note Builder
+# Paper Six-Questions Critical Reader & Portable Note Builder
 
 This skill follows a **Two-Phase Workflow**:
-1. **Phase 1 (Progressive Interactive Reading in Chat — No Premature Note File)**: Guide the user through the paper **directly in chat** rather than dumping a finalized note upfront. In the default **Standard Deep Read**, walk through the paper in **3 bite-sized interactive stages** (Stage A: Problem & Core Mechanism → Stage B: Evidence & Limitations → Stage C: Takeaways & Next Steps), pausing for questions between stages. Crop only figures that genuinely aid the current stage/question (typically **0–1 figure per turn**; never crop all figures upfront), reuse cropped PNGs across turns, and **do NOT write a finalized `.md` note artifact or `.zip` file during Phase 1**.
-2. **Phase 2 (Crystallize Final Note & Export Single wolai `.zip`)**: Triggered **only** when the user explicitly asks to finalize/export after understanding the paper; synthesizes all interactive stages, multi-turn Q&A insights, and cropped figures into one polished 6-question Markdown note (`<WorkDir>/<short_name>_paper_note.md`), validates every image reference, and writes a **single** wolai `.zip` next to the original PDF (or directly in `<WorkDir>/scratch/` when working from a standalone attachment).
+1. **Phase 1 (Progressive Interactive Reading in Chat — No Premature Note File)**: Guide the user through the paper **directly in chat** rather than dumping a finalized note upfront. In the default **Standard Deep Read**, walk through the paper in **3 bite-sized interactive stages** (Stage A: Problem & Core Mechanism → Stage B: Evidence & Limitations → Stage C: Takeaways & Next Steps), pausing for questions between stages. Crop only figures that genuinely aid the current stage/question (typically **0–1 figure per turn**; never crop all figures upfront), reuse cropped PNGs across turns, and **do NOT write a finalized `.md` note artifact or export files during Phase 1**.
+2. **Phase 2 (Crystallize Final Note & Export Portable Markdown or wolai `.zip`)**: Triggered **only** when the user explicitly asks to finalize/export after understanding the paper; synthesizes all interactive stages, multi-turn Q&A insights, and cropped figures into one polished 6-question Markdown note (`<WorkDir>/<short_name>_paper_note.md`), validates every image reference, and exports either **portable Markdown** (`<short_name>_paper_note.md` + `./<short_name>_assets/`, **default** for Obsidian / Typora / VS Code / Notion) or a **single wolai `.zip`** (when the user explicitly requests wolai / ZIP packing) next to the original PDF (or directly in `<WorkDir>/scratch/` when working from a standalone attachment).
 
 - **Paper Root Directories (Cross-Platform, Optional)**: Configured via `--root` (repeatable) or the `PAPER_ROOTS` environment variable (`:`-separated on macOS/Linux, `;`-separated on Windows). When unset, the helper auto-detects existing common folders (`~/Papers`, `~/Zotero`, `~/Downloads`, `~/Documents`, `~/Desktop`).
 - **`<SKILL_DIR>`**: the directory that contains this `SKILL.md` (wherever the skill is installed). Always build helper commands from it so a different installed copy is never invoked by mistake.
 - **Helper Script**: `<SKILL_DIR>/scripts/paper_note_helper.py` ([scripts/paper_note_helper.py](./scripts/paper_note_helper.py)) — cross-platform (macOS / Linux / Windows), Python 3 stdlib only, auto-selecting **Poppler** (`pdftoppm` / `pdftotext` / `pdfinfo`) or **PyMuPDF** (`fitz`) fallback. Invoke with `python3` (macOS/Linux; use `/opt/homebrew/bin/python3` if Apple Silicon system Python has arch mismatch) or `python` / `py -3` (Windows).
-- **wolai Note Template (Used in Phase 2 Finalization)**: [references/wolai-template.md](./references/wolai-template.md)
+- **Note Template (Used in Phase 2 Finalization)**: [references/wolai-template.md](./references/wolai-template.md)
 - **Cross-Agent Working Directory (`<WorkDir>`)**:
   - In **Antigravity**: use `<ArtifactDir>` for cropped PNGs (`<ArtifactDir>/<short_name>_assets/`) and, in **Phase 2 only**, the finalized User-Facing Markdown Artifact (`<ArtifactDir>/<short_name>_paper_note.md`).
   - In **other agents** (Claude Code, Codex, Cursor, Gemini CLI, etc.): use `<SystemTemp>/paper-six-questions/<short_name>` (`/tmp/...` on macOS/Linux, `%TEMP%\...` on Windows) for cropped PNGs and the finalized `.md`.
@@ -122,7 +123,7 @@ Triggered when the user says `"继续"`, `"下一步"`, `"看实验和缺点"`, 
 #### Stage C (On User Signal — 启发与收尾：Q6)
 Triggered when the user says `"继续"`, `"讲启发和改法"`, etc.:
 - **Q6. 启发与下一步怎么改？（Takeaway & Next Steps）**: 1–2 transferable ideas + 1–2 concrete improvements directly targeting Q5's biggest flaw.
-- **Open Discussion & Finalize Offer**: Pose **1–2 sharp open questions** on the paper's most debatable design choice, and tell the user they can keep discussing or say **"整理成笔记 / 定稿打包"** whenever they are ready to crystallize the full 6-question note and export the wolai `.zip`.
+- **Open Discussion & Finalize Offer**: Pose **1–2 sharp open questions** on the paper's most debatable design choice, and tell the user they can keep discussing or say **"整理成笔记 / 导出 Markdown / 导出 wolai 笔记"** whenever they are ready to crystallize and export the full 6-question note.
 
 ### Step 1.5: Phase 1 Multi-Turn Q&A & Evidence Grounding
 - **Evidence grounding (all modes)**: Anchor claims to exact sections, equations, tables, or figures (`Sec. 3.3`, `Table 1`, `Fig. 2`). Never guess missing numbers on partial inputs.
@@ -131,9 +132,9 @@ Triggered when the user says `"继续"`, `"讲启发和改法"`, etc.:
 
 ---
 
-## Phase 2: Crystallize Final Note & Export Single wolai `.zip`
+## Phase 2: Crystallize Final Note & Export (Markdown Default / wolai `.zip`)
 
-**Trigger ONLY when the user explicitly asks to finalize/export** (e.g., "整理成笔记", "定型笔记", "导出笔记", "生成wolai笔记", "定稿", "定稿打包").
+**Trigger ONLY when the user explicitly asks to finalize/export** (e.g., "整理成笔记", "定型笔记", "导出笔记", "导出markdown", "导出md", "生成wolai笔记", "定稿", "定稿打包").
 
 ### Step 2.1: Synthesize All Stages & Multi-Turn Insights into the Final Note
 1. **Follow-up Coverage Check & User-Driven Depth Preservation (BEFORE writing)**:
@@ -142,28 +143,42 @@ Triggered when the user says `"继续"`, `"讲启发和改法"`, etc.:
    - **Supersede earlier explanations with the version that clicked (no dialogue logs)**: If the same concept was explained multiple times until a later explanation/analogy/concrete example finally clicked for the user, **replace** the earlier confusing explanation instead of keeping both versions as a chat log; when the earlier pass had the formal equations and the later pass had the intuitive analogy/example that clicked, **fuse them cleanly** (intuitive example/analogy first, followed directly by the rigorous math).
 2. Read [references/wolai-template.md](./references/wolai-template.md) and write `<WorkDir>/<short_name>_paper_note.md` (as a User-Facing Markdown Artifact in Antigravity, or local Markdown in other agents) for the **first time** now:
    - Organize the complete reading cleanly into flat `## Q1`–`## Q6` headings (preserving `Baseline → Delta`, Toy Walkthrough, Symbol Table, `怎么看这张图`, sharp Q4–Q6 insights, and **all user-requested deep dives in full fidelity**);
-   - Embed all figures cropped across Phase 1 in `<WorkDir>/<short_name>_assets/` via absolute paths (for preview) so `pack` rewrites them cleanly;
+   - Embed all figures cropped across Phase 1 in `<WorkDir>/<short_name>_assets/` via absolute paths (for preview) so `export` / `pack` rewrites them cleanly;
    - Populate **深度讨论沉淀（Multi-Turn Q&A Synthesis）** with cross-cutting/open-ended Q&A takeaways and brief pointers to where each user-asked deep dive was fully integrated into Q1–Q6;
    - Confirm the H1 title follows `# <Exact Paper Title> (<Venue Year>)` (or `# <Exact Paper Title> ()` if venue is not in the paper; never search the web; keep English paper titles pure English without Chinese punctuation).
 3. **Preview-First vs. Direct Export**:
-   - If the user asks to inspect/review the organized note first (e.g., "把整理的笔记给我看一下", "先整理成笔记预览"), write `<WorkDir>/<short_name>_paper_note.md`, show the synthesized note directly in chat (do **not** force the user to click an artifact just to read it), and **wait for confirmation before packing `.zip`**.
-   - If the user asks to finalize/export directly (e.g., "定稿打包", "导出 wolai 笔记"), proceed straight to Destination Lookup and Step 2.2.
+   - If the user asks to inspect/review the organized note first (e.g., "把整理的笔记给我看一下", "先整理成笔记预览"), write `<WorkDir>/<short_name>_paper_note.md`, show the synthesized note directly in chat (do **not** force the user to click an artifact just to read it), and **wait for confirmation before exporting**.
+   - If the user asks to finalize/export directly (e.g., "导出笔记", "导出 markdown", "导出 md", "定稿", "定稿打包", "导出 wolai 笔记"), proceed straight to Destination Lookup and Step 2.2.
 4. **Optional Destination Lookup**:
-   - If `<orig_pdf_dir>` is already known and uniquely confirmed, save the final `.zip` there.
-   - If `<orig_pdf_dir>` is not yet known and the user wants it saved next to the original PDF, run `locate` once (when working from an uploaded copy such as `<ArtifactDir>/.user_uploaded/...`, pass `--match-file "<uploaded_pdf>"` for fast, exact size + SHA-256 matching, optionally alongside `--arxiv`/`--query` as fallback):
-     - Exit `0` (single unique verified match): copy the `.zip` into `<orig_pdf_dir>`.
-     - Exit `4` (`MULTI_MATCH`, multiple verified copies in different directories): **never silently pick a directory** — list the matching directories and ask the user where to copy the `.zip` (or deliver `<WorkDir>/scratch/<short_name>_wolai.zip` directly).
-     - Exit `2` / `3` (`NOT_FOUND` / unconfirmed `WEAK_MATCH`): **do not block export or guess a directory** — deliver `<WorkDir>/scratch/<short_name>_wolai.zip` directly in chat.
+   - If `<orig_pdf_dir>` is already known and uniquely confirmed, save the exported file(s) there.
+   - If `<orig_pdf_dir>` is not yet known and the user wants the export saved next to the original PDF, run `locate` once (when working from an uploaded copy such as `<ArtifactDir>/.user_uploaded/...`, pass `--match-file "<uploaded_pdf>"` for fast, exact size + SHA-256 matching, optionally alongside `--arxiv`/`--query` as fallback):
+     - Exit `0` (single unique verified match): copy the exported output into `<orig_pdf_dir>`.
+     - Exit `4` (`MULTI_MATCH`, multiple verified copies in different directories): **never silently pick a directory** — list the matching directories and ask the user where to save the export (or deliver from `<WorkDir>/scratch/` directly).
+     - Exit `2` / `3` (`NOT_FOUND` / unconfirmed `WEAK_MATCH`): **do not block export or guess a directory** — deliver the exported output directly from `<WorkDir>/scratch/` in chat.
 
-### Step 2.2: Pack One Single wolai `.zip`
-1. Run `pack` to rewrite image references (inline, `<...>`, parenthesized filenames, and reference-style `![alt][id]`, while ignoring fenced/inline code) to `./assets/` and convert GitHub alerts to wolai-friendly blockquotes. `pack` strictly restricts images to `<WorkDir>/<short_name>_assets` and the note directory, and exits non-zero if any referenced image is missing or outside allowed directories:
-   ```bash
-   python3 "<SKILL_DIR>/scripts/paper_note_helper.py" pack \
-     --md "<WorkDir>/<short_name>_paper_note.md" \
-     --assets-dir "<WorkDir>/<short_name>_assets" \
-     --out-zip "<WorkDir>/scratch/<short_name>_wolai.zip" \
-     --note-filename "<short_name>_paper_note.md"
-   ```
-2. If `<orig_pdf_dir>` is known and verified, copy the `.zip` into `<orig_pdf_dir>/<short_name>_wolai.zip`. *(In sandboxed agents where `<orig_pdf_dir>` is outside the sandbox, copy with a single copy command unsandboxed.)* Otherwise keep and link `<WorkDir>/scratch/<short_name>_wolai.zip`.
-3. **No duplicate ZIP clutter**: If the user requests further edits after finalizing, update `<WorkDir>/<short_name>_paper_note.md` first and **overwrite the same `<short_name>_wolai.zip`**—never create `_v2`, `_v3` duplicates.
-4. Reply concisely with clickable links to the finalized note and the exported `.zip`.
+### Step 2.2: Export Portable Markdown (Default) or Single wolai `.zip`
+Choose the export format based on the user's request (both `export` and `pack` enforce the same strict image validation: allow only `<WorkDir>/<short_name>_assets` and the note directory, ignore fenced/inline code, support parenthesized/apostrophe/reference-style images, strip leaked local reference paths, convert GitHub alerts to universal blockquotes, and fail loudly if any referenced image is missing or refused):
+
+1. **Format A — Portable Markdown (Default: `"导出笔记"`, `"导出 markdown"`, `"导出 md"`, `"只导出 markdown"`, `"定稿"`, or any general export request without mentioning wolai/ZIP)**:
+   - Run `export` to write `<short_name>_paper_note.md` with relative `./<short_name>_assets/` links (prevents filename collisions across multiple papers in the same folder; creates **no empty folder** when 0 images are referenced):
+     ```bash
+     python3 "<SKILL_DIR>/scripts/paper_note_helper.py" export \
+       --md "<WorkDir>/<short_name>_paper_note.md" \
+       --assets-dir "<WorkDir>/<short_name>_assets" \
+       --out-dir "<WorkDir>/scratch/export" \
+       --note-filename "<short_name>_paper_note.md" \
+       --assets-subdir "<short_name>_assets"
+     ```
+   - If `<orig_pdf_dir>` is known and verified, copy `<WorkDir>/scratch/export/<short_name>_paper_note.md` (and `<WorkDir>/scratch/export/<short_name>_assets/` if created) into `<orig_pdf_dir>/`. *(In sandboxed agents where `<orig_pdf_dir>` is outside the sandbox, run `export` sandboxed first and copy with a single copy command unsandboxed.)* Otherwise keep and link `<WorkDir>/scratch/export/<short_name>_paper_note.md`.
+2. **Format B — Single wolai `.zip` (On Request: `"导出 wolai 笔记"`, `"生成 wolai 笔记"`, `"定稿打包"`, `"打成 zip"`)**:
+   - Run `pack` to rewrite image references to `./assets/` inside a single wolai-importable `.zip`:
+     ```bash
+     python3 "<SKILL_DIR>/scripts/paper_note_helper.py" pack \
+       --md "<WorkDir>/<short_name>_paper_note.md" \
+       --assets-dir "<WorkDir>/<short_name>_assets" \
+       --out-zip "<WorkDir>/scratch/<short_name>_wolai.zip" \
+       --note-filename "<short_name>_paper_note.md"
+     ```
+   - If `<orig_pdf_dir>` is known and verified, copy `<WorkDir>/scratch/<short_name>_wolai.zip` into `<orig_pdf_dir>/<short_name>_wolai.zip`. *(Copy with a single command unsandboxed if outside the sandbox.)* Otherwise keep and link `<WorkDir>/scratch/<short_name>_wolai.zip`.
+3. **No duplicate export clutter**: If the user requests further edits after exporting, update `<WorkDir>/<short_name>_paper_note.md` first and **overwrite the same exported files** (`<short_name>_paper_note.md` + `<short_name>_assets/` or `<short_name>_wolai.zip`)—never create `_v2`, `_v3` duplicates.
+4. Reply concisely with clickable links to the finalized note and exported file(s).

@@ -1,6 +1,6 @@
-# wolai 论文阅读笔记模板（paper-six-questions）
+# 通用 Markdown / wolai 论文阅读笔记模板（paper-six-questions）
 
-Use this template in **Phase 2 (Finalize & Export)**—after the user has finished progressive interactive reading and multi-turn Q&A in Phase 1—to synthesize all insights and cropped figures into one cohesive 6-question Markdown note before packing the single wolai `.zip`. Do **not** prematurely generate this full note file during Phase 1 unless the user explicitly asks to finalize/crystallize the note.
+Use this template in **Phase 2 (Finalize & Export)**—after the user has finished progressive interactive reading and multi-turn Q&A in Phase 1—to synthesize all insights and cropped figures into one cohesive 6-question Markdown note before exporting portable Markdown (default) or packing a single wolai `.zip`. Do **not** prematurely generate this full note file during Phase 1 unless the user explicitly asks to finalize/crystallize the note.
 
 ## Title & Venue Format
 
@@ -13,13 +13,14 @@ Use this template in **Phase 2 (Finalize & Export)**—after the user has finish
   2. If a formal conference/journal venue and year are visible in the paper (first page, header, or footer), fill them in directly (e.g., `(CVPR 2026)`).
   3. If the paper does not indicate a venue (e.g., arXiv preprint without venue info), **do NOT search the web** — leave it blank as `# <Exact Paper Title> ()` (and leave the venue field blank in the metadata card) for the user to fill in manually.
 
-## Markdown Structure (wolai-friendly)
+## Markdown Structure (Portable GFM: Obsidian / Typora / VS Code / wolai)
 
-- Use standard GFM tables, standard LaTeX (`$...$` inline, `$$...$$` display), and standard `>` blockquotes (avoid GitHub-only `[!WARNING]` syntax in the exported wolai `.md`; convert it to `> **⚠️ ...**`).
+- Use standard GFM tables, standard LaTeX (`$...$` inline, `$$...$$` display), and standard `>` blockquotes (avoid GitHub-only `[!WARNING]` syntax in exported notes; convert it to `> **⚠️ ...**` so it renders cleanly across Obsidian, Typora, VS Code, Notion, and wolai).
 - **Selective Figure & Guided Reading Rule**: Cap the initial read at **0–2 essential figures** (typically the architecture diagram + at most 1 motivation figure; defer secondary plots to follow-up turns). Whenever a figure is embedded, pair it with 2–3 **怎么看这张图** bullets mapping specific visual blocks/arrows/curves directly to the prose and equations — never just translate the English caption.
 - **Comprehension First, User-Driven Depth & Anti-Boilerplate Rule**: Keep unasked baseline sections crisp (~800–1200 Chinese characters for a clean baseline skeleton; gloss unfamiliar acronyms on first use; keep Q4–Q6 to 1–2 sharp, paper-specific insights without generic reviewer boilerplate). **Crucially, do NOT enforce a rigid word cap on sections the user explicitly asked to dive deeper into during Phase 1** (e.g., detailed method derivations, layer-by-layer flows, or specific figure/table audits) — preserve those user-driven deep dives in full clarity inside the corresponding `Q1`–`Q6` section. When a concept took multiple explanations to click, keep **only the final version that clicked** (never a raw Q&A transcript), fusing its intuitive analogy/example directly ahead of the formal equations.
 - In the **preview**, use absolute paths inside `<WorkDir>/<short_name>_assets/` (`![caption](/abs/path/to/assets/fig1.png)`).
-- In the **wolai `.zip`**, the helper script rewrites image paths to relative `./assets/figX.png` so wolai uploads them automatically on ZIP import.
+- In **portable Markdown export (`export`, default)**, the helper script rewrites image paths to relative `./<short_name>_assets/figX.png` (preventing cross-paper collisions in shared folders, and creating no empty folder when 0 images are referenced).
+- In **wolai `.zip` export (`pack`, on request)**, the helper script rewrites image paths to relative `./assets/figX.png` so wolai uploads them automatically on ZIP import.
 
 ```markdown
 # <Exact Paper Title> (<Venue Year>)

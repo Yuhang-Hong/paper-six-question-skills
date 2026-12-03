@@ -9,6 +9,9 @@ Subcommands:
   inspect  Print page pixel dimensions and bounding boxes for Figure/Table/heading cues,
            and (optionally) render a full-page PNG whose pixels match crop coordinates.
   crop     Crop figures from a PDF into PNGs using Poppler (pdftoppm) or PyMuPDF (fitz).
+  export   Export a portable Markdown note + relative ./<short_name>_assets/ directory
+           (universal for Obsidian / Typora / VS Code / Notion; creates no empty folder
+           when 0 images are referenced). Uses the same strict image validation as pack.
   pack     Convert a Markdown note + referenced images into a wolai-ready .zip archive
            using relative ./assets/ paths. Strictly restricts images to the note/assets
            directories, ignores code blocks, supports reference-style images and
@@ -1170,11 +1173,36 @@ def sanitize_rewritten_ref_defs(
     return cleaned
 
 
-def cmd_pack(args: argparse.Namespace) -> int:
-    md_path = pathlib.Path(args.md).expanduser()
-    assets_dir = pathlib.Path(args.assets_dir).expanduser() if args.assets_dir else None
-    out_zip = pathlib.Path(args.out_zip).expanduser()
+def normalize_assets_subdir(raw: str, note_stem: str) -> str:
+    """Validate and normalize a relative assets subdirectory name (e.g. 'MemPrompt_assets' or 'assets')."""
+    sub = (raw or "").strip().strip("/\\")
+    if not sub:
+        base = re.sub(r"_paper_note$", "", note_stem) or note_stem
+        sub = f"{base}_assets"
+    p = pathlib.PurePosixPath(sub.replace("\\", "/"))
+    if p.is_absolute() or not p.parts or any(part in ("", ".", "..") for part in p.parts):
+        raise ValueError(f"Invalid --assets-subdir: {raw!r}")
+    return "/".join(p.parts)
 
+
+def normalize_note_filename(raw: str, fallback_name: str) -> str:
+    """Validate and normalize a single-file Markdown note filename."""
+    name = (raw or fallback_name).strip()
+    if not name or "/" in name or "\\" in name or name in (".", ".."):
+        raise ValueError(f"Invalid --note-filename: {raw!r}")
+    if not name.lower().endswith(".md"):
+        name += ".md"
+    return name
+
+
+def prepare_portable_markdown(
+    md_path: pathlib.Path,
+    assets_dir: pathlib.Path | None,
+    assets_subdir: str,
+    action_label: str,
+    convert_alerts: bool = True,
+) -> tuple[str | None, dict[str, pathlib.Path]]:
+    """Validate local images, rewrite links to relative ./<assets_subdir>/, and sanitize local ref defs."""
     md_text = md_path.read_text(encoding="utf-8")
     md_dir = md_path.parent.resolve()
     allowed_roots: list[pathlib.Path] = [md_dir]
@@ -1184,9 +1212,10 @@ def cmd_pack(args: argparse.Namespace) -> int:
             allowed_roots.append(resolved_assets)
 
     ref_defs = collect_ref_definitions(md_text)
+    subdir_url = "/".join(urllib.parse.quote(part) for part in assets_subdir.split("/"))
 
-    files: dict[str, pathlib.Path] = {}  # zip filename -> source file
-    rewritten_ref_assets: dict[str, str] = {}  # normalized ref label -> ./assets/<quoted_name>
+    files: dict[str, pathlib.Path] = {}  # exported filename -> source file
+    rewritten_ref_assets: dict[str, str] = {}  # normalized ref label -> ./<subdir>/<quoted_name>
     missing: list[str] = []
     refused: list[str] = []
 
@@ -1207,7 +1236,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
                 idx += 1
             name = f"{stem}_{idx}{suffix}"
         files[name] = src
-        packed_url = f"./assets/{urllib.parse.quote(name)}"
+        packed_url = f"./{subdir_url}/{urllib.parse.quote(name)}"
         if ref_key is not None:
             rewritten_ref_assets[ref_key] = packed_url
         return f"![{alt}]({packed_url})"
@@ -1236,34 +1265,99 @@ def cmd_pack(args: argparse.Namespace) -> int:
     if refused or missing:
         if refused:
             print(
-                "ERROR: Refused image(s) outside allowed note/assets directories or unsupported type; ZIP NOT created:",
+                f"ERROR: Refused image(s) outside allowed note/assets directories or unsupported type; {action_label}:",
                 file=sys.stderr,
             )
             for r in refused:
                 print(f"  - {r}", file=sys.stderr)
         if missing:
-            print("ERROR: Referenced image(s) not found; ZIP NOT created:", file=sys.stderr)
+            print(f"ERROR: Referenced image(s) not found; {action_label}:", file=sys.stderr)
             for m in missing:
                 print(f"  - {m}", file=sys.stderr)
-        return 1
+        return None, {}
 
     rebuilt_lines = sanitize_rewritten_ref_defs(rebuilt_lines, rewritten_ref_assets)
-    md_wolai = "".join(rebuilt_lines)
+    md_portable = "".join(rebuilt_lines)
 
-    # Convert GitHub-style alerts to clean standard blockquotes for wolai
-    alert_map = {
-        "> [!WARNING]\n": "> **⚠️ 注意**\n",
-        "> [!IMPORTANT]\n": "> **📌 重点**\n",
-        "> [!NOTE]\n": "> **📝 备注**\n",
-        "> [!TIP]\n": "> **💡 提示**\n",
-        "> [!CAUTION]\n": "> **🚨 警示**\n",
-    }
-    for src_s, dst_s in alert_map.items():
-        md_wolai = md_wolai.replace(src_s, dst_s)
+    if convert_alerts:
+        # Convert GitHub-style alerts to universal clean blockquotes (Obsidian / Typora / wolai friendly)
+        alert_map = {
+            "> [!WARNING]\n": "> **⚠️ 注意**\n",
+            "> [!IMPORTANT]\n": "> **📌 重点**\n",
+            "> [!NOTE]\n": "> **📝 备注**\n",
+            "> [!TIP]\n": "> **💡 提示**\n",
+            "> [!CAUTION]\n": "> **🚨 警示**\n",
+        }
+        for src_s, dst_s in alert_map.items():
+            md_portable = md_portable.replace(src_s, dst_s)
 
-    note_name = args.note_filename or md_path.name
-    if not note_name.endswith(".md"):
-        note_name += ".md"
+    return md_portable, files
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    md_path = pathlib.Path(args.md).expanduser()
+    assets_dir = pathlib.Path(args.assets_dir).expanduser() if args.assets_dir else None
+    out_dir = pathlib.Path(args.out_dir).expanduser()
+
+    try:
+        note_name = normalize_note_filename(args.note_filename, md_path.name)
+        assets_subdir = normalize_assets_subdir(args.assets_subdir, pathlib.Path(note_name).stem)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    md_portable, files = prepare_portable_markdown(
+        md_path=md_path,
+        assets_dir=assets_dir,
+        assets_subdir=assets_subdir,
+        action_label="export aborted",
+        convert_alerts=not getattr(args, "keep_alerts", False),
+    )
+    if md_portable is None:
+        return 1
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_md = out_dir / note_name
+
+    if files:
+        target_assets_dir = out_dir.joinpath(*assets_subdir.split("/"))
+        target_assets_dir.mkdir(parents=True, exist_ok=True)
+        for name, src in files.items():
+            dst = target_assets_dir / name
+            if not (dst.exists() and dst.resolve() == src.resolve()):
+                shutil.copy2(src, dst)
+        out_md.write_text(md_portable, encoding="utf-8")
+        print(
+            f"EXPORTED: {out_md} ({out_md.stat().st_size} bytes, "
+            f"{len(files)} images -> {target_assets_dir})"
+        )
+    else:
+        out_md.write_text(md_portable, encoding="utf-8")
+        print(f"EXPORTED: {out_md} ({out_md.stat().st_size} bytes, 0 images)")
+
+    return 0
+
+
+def cmd_pack(args: argparse.Namespace) -> int:
+    md_path = pathlib.Path(args.md).expanduser()
+    assets_dir = pathlib.Path(args.assets_dir).expanduser() if args.assets_dir else None
+    out_zip = pathlib.Path(args.out_zip).expanduser()
+
+    try:
+        note_name = normalize_note_filename(args.note_filename, md_path.name)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    md_wolai, files = prepare_portable_markdown(
+        md_path=md_path,
+        assets_dir=assets_dir,
+        assets_subdir="assets",
+        action_label="ZIP NOT created",
+        convert_alerts=True,
+    )
+    if md_wolai is None:
+        return 1
 
     out_zip.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -1329,6 +1423,26 @@ def main() -> int:
     p_crop.add_argument("--spec", required=True, help="Path to JSON crop spec")
     p_crop.add_argument("--dpi", type=int, default=200, help="Crop DPI (default: 200)")
     p_crop.set_defaults(func=cmd_crop)
+
+    p_exp = sub.add_parser(
+        "export",
+        help="Export portable Markdown + relative ./<short_name>_assets/ directory (universal for Obsidian/Typora/VS Code)",
+    )
+    p_exp.add_argument("--md", required=True)
+    p_exp.add_argument("--assets-dir", default="")
+    p_exp.add_argument("--out-dir", required=True, help="Target directory where <note>.md (and assets subdir if needed) are written")
+    p_exp.add_argument("--note-filename", default="", help="Output .md filename (defaults to source .md basename)")
+    p_exp.add_argument(
+        "--assets-subdir",
+        default="",
+        help="Relative subdirectory name for exported images (defaults to <short_name>_assets to avoid cross-paper collisions)",
+    )
+    p_exp.add_argument(
+        "--keep-alerts",
+        action="store_true",
+        help="Keep GitHub-style > [!WARNING] alerts as-is instead of converting to universal blockquotes",
+    )
+    p_exp.set_defaults(func=cmd_export)
 
     p_pack = sub.add_parser("pack", help="Pack wolai-ready ZIP with relative ./assets/")
     p_pack.add_argument("--md", required=True)

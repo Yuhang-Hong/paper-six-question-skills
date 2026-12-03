@@ -33,7 +33,7 @@
   <rect x="40" y="38" width="64" height="22" rx="11" fill="#4f46e5"/>
   <text x="72" y="53" text-anchor="middle" class="font phase-badge">Phase 1</text>
   <text x="114" y="54" class="font phase-title">对话式渐进精读</text>
-  <text x="218" y="54" class="font phase-sub">（不提前生成笔记文件与 ZIP）</text>
+  <text x="218" y="54" class="font phase-sub">（不提前生成笔记文件与导出包）</text>
 
   <!-- Step 1A -->
   <g filter="url(#card-shadow)">
@@ -88,7 +88,7 @@
   <!-- Phase 2 Header -->
   <rect x="576" y="38" width="64" height="22" rx="11" fill="#059669"/>
   <text x="608" y="53" text-anchor="middle" class="font phase-badge">Phase 2</text>
-  <text x="650" y="54" class="font phase-title">读透后定型与单包导出</text>
+  <text x="650" y="54" class="font phase-title">读透后定型与双格式导出</text>
 
   <!-- Step 2S -->
   <g filter="url(#card-shadow)">
@@ -118,7 +118,7 @@
     <rect x="576" y="268" width="344" height="68" rx="8" fill="#ffffff" stroke="#a7f3d0" stroke-width="1.2"/>
   </g>
   <rect x="576" y="268" width="5" height="68" rx="2.5" fill="#059669"/>
-  <text x="594" y="292" class="font card-title">3. 校验插图并打包唯一 wolai .zip</text>
-  <text x="594" y="312" class="font card-desc">核对全部相对路径图片无缺失</text>
-  <text x="594" y="328" class="font card-desc">修改后原地覆盖，零图床一键导入 wolai</text>
+  <text x="594" y="292" class="font card-title">3. 校验插图并导出笔记</text>
+  <text x="594" y="312" class="font card-desc">默认：便携 Markdown（.md + ./&lt;名&gt;_assets/）</text>
+  <text x="594" y="328" class="font card-desc">按需：wolai .zip（零图床一键导入）</text>
 </svg>

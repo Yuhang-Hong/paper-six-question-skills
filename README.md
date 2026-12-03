@@ -5,9 +5,9 @@
 ![Python](https://img.shields.io/badge/Python-3%20Stdlib%20Only-10B981)
 ![License](https://img.shields.io/badge/License-MIT-F59E0B)
 
-> **面向学术论文的两阶段渐进式图文精读 & wolai 笔记导出 Agent Skill**——先在对话里分步聊透论文，读懂后再一键定型为带裁剪插图的 Markdown `.zip`，零图床直接导入 wolai。
+> **面向学术论文的两阶段渐进式图文精读 & 笔记导出 Agent Skill**——先在对话里分步聊透论文，读懂后再一键定型导出为**通用便携 Markdown（Obsidian / Typora / VS Code 直接打开）**，或按需打包为**零图床 wolai `.zip`**。
 >
-> *A cross-platform, two-phase Agent Skill for progressive illustrated paper reading (6-question framework) and one-click wolai Markdown `.zip` export.*
+> *A cross-platform, two-phase Agent Skill for progressive illustrated paper reading (6-question framework) with portable Markdown (+ relative assets) or wolai `.zip` export.*
 
 [为什么用它](#为什么用它) | [工作流一览](#工作流一览) | [六问框架](#六问框架为什么更好读懂) | [使用模式速查](#使用模式与触发词速查) | [对话示例](#典型对话示例) | [快速安装](#快速安装)
 
@@ -21,7 +21,7 @@
 | :--- | :--- |
 | 一上来吐 3000 字长文并定型笔记，信息过载反而没看懂 | **3 步渐进带读（Phase 1）**：先讲清「痛点 + 核心机制 + 单样本走查」，听懂再进实验与漏洞，绝不提前定型文件 |
 | 追问了半天公式和图，最后整理笔记又缩回两行，或堆满对话流水账 | **深度保留 + 只留听懂版（Phase 2）**：主动追问展开的推导与细节全深度写进对应章节；同一概念多次解释后只保留最终听懂的那一版，直觉例子与公式融合 |
-| 手动截图、折腾图床、每聊一轮导出一堆 `_v2.zip` | **按需精准裁图 + 单包导出 wolai**：每阶段只裁最核心的 0–1 张图并配「指图导读」；定稿产出**唯一一个**含相对路径图片的 `.zip`，零图床直导 wolai |
+| 手动截图、折腾图床、换软件断图、每聊一轮导出一堆 `_v2` 副本 | **按需精准裁图 + 双格式无痛导出**：每阶段只裁 0–1 张核心图并配「指图导读」；定稿默认导出**通用 Markdown（`.md` + `./<short_name>_assets/`）**，也支持按需打包唯一 **wolai `.zip`**，零图床且原地覆盖不留冗余 |
 
 ---
 
@@ -50,7 +50,7 @@
 
 ## 使用模式与触发词速查
 
-### Phase 1：阅读与追问（全程在对话内进行，不提前生成 `.zip`）
+### Phase 1：阅读与追问（全程在对话内进行，不提前生成导出文件）
 
 | 模式 | 推荐说法 | 节奏与裁图策略 |
 | :--- | :--- | :--- |
@@ -64,8 +64,9 @@
 
 | 动作 | 推荐说法 | 产出行为 |
 | :--- | :--- | :--- |
-| **先看笔记预览** | `把整理的笔记给我看一下` / `先整理成笔记预览` | 综合全部阶段与追问生成定型笔记并直接在对话展示，**暂不打包** |
-| **定稿导出 ZIP** | `导出 wolai 笔记` / `定稿打包` | 校验所有图片引用后打包**唯一一个** `<short_name>_wolai.zip`（修改后原地覆盖，不留 `_v2` 冗余包） |
+| **先看笔记预览** | `把整理的笔记给我看一下` / `先整理成笔记预览` | 综合全部阶段与追问生成定型笔记并直接在对话展示，**暂不落盘导出** |
+| **导出通用 Markdown（默认）** | `导出笔记` / `导出 markdown` / `导出 md` / `定稿` | 校验插图后输出 `<short_name>_paper_note.md` + `./<short_name>_assets/`（0 图时不建空目录；Obsidian / Typora / VS Code / Notion 通用，修改后原地覆盖） |
+| **导出 wolai `.zip`（按需）** | `导出 wolai 笔记` / `生成 wolai 笔记` / `定稿打包` | 校验插图后打包**唯一一个** `<short_name>_wolai.zip`（相对 `./assets/`，零图床直导 wolai，修改后原地覆盖） |
 
 ---
 
@@ -85,11 +86,12 @@ AI：[Stage B] Q3 定量主表与消融核查（按需补裁结果曲线图）+ 
 你：继续，然后把整理的笔记给我看一下
 AI：[Stage C + 预览] 补完 Q6 启发与改法，将全部讨论（含完整方法推导与最终听懂版例子）整理成结构化笔记并在对话展示
 
-你：没问题，导出 wolai 笔记
-AI：校验插图并打包生成 <short_name>_wolai.zip（如能唯一定位本地原 PDF，自动存至其同级目录）
+你：没问题，导出笔记（或：导出 wolai 笔记）
+AI：校验插图并默认导出 <short_name>_paper_note.md + ./<short_name>_assets/（若指定 wolai 则打包 <short_name>_wolai.zip；如能唯一定位本地原 PDF，自动存至其同级目录）
 ```
 
-**导入 wolai**：打开 wolai → 点击右上角或侧边栏 **导入 → Markdown** → 直接选择生成的 `<short_name>_wolai.zip`，正文、表格、LaTeX 公式与全部裁剪插图会自动完整导入。
+- **通用 Markdown 使用**：直接用 Obsidian、Typora、VS Code 等打开 `<short_name>_paper_note.md`，正文、表格、LaTeX 公式与相对路径插图即刻完整渲染（多篇论文放在同一目录时，各自独立使用 `./<short_name>_assets/`，互不覆盖）。
+- **导入 wolai**：如选择导出 `.zip`，打开 wolai → 点击右上角或侧边栏 **导入 → Markdown** → 直接选择 `<short_name>_wolai.zip`，自动零图床上传所有插图。
 
 ---
 
@@ -136,7 +138,7 @@ git clone https://github.com/Yuhang-Hong/paper-six-question-skills.git "$HOME\.a
 
 ### 3. 配置本地论文根目录（可选）
 
-直接上传 PDF 附件时，Phase 1 会优先读取 Agent 本地上传缓存直接裁图（免扫本地文献库）；仅在未上传 PDF（如只提供 arXiv 号）或 Phase 2 导出 `.zip` 需要通过文件哈希反查原 PDF 同级目录时才会检索本地根目录。默认检索 `~/Papers`、`~/Zotero`、`~/Downloads`、`~/Documents`、`~/Desktop`，如有自定义文献目录可配置环境变量 `PAPER_ROOTS`（支持多路径）：
+直接上传 PDF 附件时，Phase 1 会优先读取 Agent 本地上传缓存直接裁图（免扫本地文献库）；仅在未上传 PDF（如只提供 arXiv 号）或 Phase 2 导出笔记需要通过文件哈希反查原 PDF 同级目录时才会检索本地根目录。默认检索 `~/Papers`、`~/Zotero`、`~/Downloads`、`~/Documents`、`~/Desktop`，如有自定义文献目录可配置环境变量 `PAPER_ROOTS`（支持多路径）：
 
 ```bash
 # macOS / Linux（写入 ~/.zshrc 或 ~/.bashrc）
@@ -161,9 +163,9 @@ paper-six-questions/
 ├── docs/
 │   └── workflow.svg              # 两阶段工作流矢量示意图
 ├── references/
-│   └── wolai-template.md         # wolai 友好型 Markdown 笔记模板
+│   └── wolai-template.md         # 通用 Markdown / wolai 论文笔记模板
 └── scripts/
-    └── paper_note_helper.py      # 跨平台辅助脚本（locate / inspect / crop / pack）
+    └── paper_note_helper.py      # 跨平台辅助脚本（locate / inspect / crop / export / pack）
 ```
 
 ## License
