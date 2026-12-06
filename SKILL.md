@@ -19,7 +19,7 @@ description: >-
 # Paper Six-Questions Critical Reader & Portable Note Builder
 
 This skill follows a **Two-Phase Workflow**:
-1. **Phase 1 (Progressive Interactive Reading in Chat — No Premature Note File)**: Guide the user through the paper **directly in chat** rather than dumping a finalized note upfront. In the default **Standard Deep Read**, walk through the paper in **3 bite-sized interactive stages** (Stage A: Problem & Core Mechanism → Stage B: Evidence & Limitations → Stage C: Takeaways & Next Steps), pausing for questions between stages. Crop only figures that genuinely aid the current stage/question (typically **0–1 figure per turn**; never crop all figures upfront), reuse cropped PNGs across turns, and **do NOT write a finalized `.md` note artifact or export files during Phase 1**.
+1. **Phase 1 (Progressive Interactive Reading in Chat — No Premature Note File)**: Guide the user through the paper **directly in chat** rather than dumping a finalized note upfront. In the default **Standard Deep Read**, walk through the paper in **3 bite-sized interactive stages** (Stage A: Problem & Core Mechanism → Stage B: Evidence & Limitations → Stage C: Takeaways & Next Steps), pausing for questions between stages. Crop only figures that genuinely aid the current stage/question (typically **0–1 figure per turn**; never crop all figures upfront), reuse cropped PNGs across turns, and **do NOT write a finalized `.md` note artifact or export files during Phase 1**. After Stage C, the user may *optionally* opt into a **Guided Teach-Back (引导复述, Step 1.6)** — the user retells the paper in their own words while the AI only guides and completes the story.
 2. **Phase 2 (Crystallize Final Note & Export Portable Markdown or wolai `.zip`)**: Triggered **only** when the user explicitly asks to finalize/export after understanding the paper; synthesizes all interactive stages, multi-turn Q&A insights, and cropped figures into one polished 6-question Markdown note (`<WorkDir>/<short_name>_paper_note.md`), validates every image reference, and exports either **portable Markdown** (`<short_name>_paper_note.md` + `./<short_name>_assets/`, **default** for Obsidian / Typora / VS Code / Notion) or a **single wolai `.zip`** (when the user explicitly requests wolai / ZIP packing) next to the original PDF (or directly in `<WorkDir>/scratch/` when working from a standalone attachment).
 
 - **Paper Root Directories (Cross-Platform, Optional)**: Configured via `--root` (repeatable) or the `PAPER_ROOTS` environment variable (`:`-separated on macOS/Linux, `;`-separated on Windows). When unset, the helper auto-detects existing common folders (`~/Papers`, `~/Zotero`, `~/Downloads`, `~/Documents`, `~/Desktop`).
@@ -48,12 +48,12 @@ This skill follows a **Two-Phase Workflow**:
 ### Step 1.2: Choose Reading Mode & Interactive Rhythm
 All Phase 1 modes reply **directly in chat** (no finalized note file yet):
 1. **Focused Q&A Mode (定向提问)** — when the user asks a specific question (e.g., "只讲图 2", "图 2 的横轴是什么", "它比 SOTA 多做了什么", "这个公式怎么推导"):
-   - **Fast-path rule (overrides Steps 1.4–1.5 multi-stage flow)**: Answer that exact question directly in chat with only the figure(s) needed (0–1 figure via Step 1.3 if helpful), anchored to exact sections/figures/tables. Point directly to the figure's visual regions, arrows, axes, or curves instead of translating the caption. Do **not** dump Q1–Q6, do **not** generate a note file, do **not** append generic follow-up hooks, and do **not** append a wolai export reminder unless asked.
+   - **Fast-path rule (overrides Steps 1.4–1.5 multi-stage flow)**: Answer that exact question directly in chat with only the figure(s) needed (0–1 figure via Step 1.3 if helpful), anchored to exact sections/figures/tables. Point directly to the figure's visual regions, arrows, axes, or curves instead of translating the caption. Do **not** dump Q1–Q6, do **not** generate a note file, do **not** append generic follow-up hooks, and do **not** append a wolai export reminder unless asked, and do **not** offer Guided Teach-Back.
 2. **Skim Mode (3问速读)** — triggered by "速读", "快速看", "3问", "筛文献":
-   - Reply concisely in chat in 1 turn covering **Q1 (Problem & Baseline → Delta)**, **Q2 (Plain Intuition & Core Idea)**, and **Q6 (Takeaway / Relevance)**. **Default to 0 cropped figures (1-turn fast delivery)** unless the user explicitly asks for figures.
+   - Reply concisely in chat in 1 turn covering **Q1 (Problem & Baseline → Delta)**, **Q2 (Plain Intuition & Core Idea)**, and **Q6 (Takeaway / Relevance)**. **Default to 0 cropped figures (1-turn fast delivery)** unless the user explicitly asks for figures. Do **not** offer Guided Teach-Back.
 3. **Standard Deep Read (分步渐进带读, Default)** — triggered by general paper reading/dissection requests:
    - Guide the user through the 6 questions in **3 interactive stages** (Step 1.4), starting with **Stage A (Q1 + Q2 only, ~400–600 Chinese chars, 0–1 figure)** and pausing for user feedback/questions before moving to Stage B (Q3–Q5) and Stage C (Q6).
-   - **One-Shot Override**: Only if the user explicitly asks for all 6 questions at once (e.g., `"一次讲完六问"`, `"直接给完整六问"`), deliver Q1–Q6 concisely in chat (~800–1200 chars, 0–2 figures) while still holding off on `.zip` / note finalization until requested.
+   - **One-Shot Override**: Only if the user explicitly asks for all 6 questions at once (e.g., `"一次讲完六问"`, `"直接给完整六问"`), deliver Q1–Q6 concisely in chat (~800–1200 chars, 0–2 figures) while still holding off on `.zip` / note finalization until requested. End with the same three exits as Stage C (discuss / optional Guided Teach-Back / finalize).
 4. **Critique & Ideation Mode (挑刺 / 找 Idea)** — triggered by "挑刺", "找问题", "找Idea", "边界", "局限性":
    - Give a 2-sentence recap of Q1–Q2 (including Baseline → Delta), then focus directly on **Q3 (Evidence audit)**, **Q4 (Assumptions & Necessity)**, **Q5 (Limitations & Failure Modes)**, and **Q6 (How to improve)** in chat, cropping at most 1–2 figures that directly illuminate key evidence or failure modes.
 
@@ -125,12 +125,34 @@ Triggered when the user says `"继续"`, `"下一步"`, `"看实验和缺点"`, 
 #### Stage C (On User Signal — 启发与收尾：Q6)
 Triggered when the user says `"继续"`, `"讲启发和改法"`, etc.:
 - **Q6. 启发与下一步怎么改？（Takeaway & Next Steps）**: 1–2 transferable ideas + 1–2 concrete improvements directly targeting Q5's biggest flaw.
-- **Open Discussion & Finalize Offer**: Pose **1–2 sharp open questions** on the paper's most debatable design choice, and tell the user they can keep discussing or say **"整理成笔记 / 导出 Markdown / 导出 wolai 笔记"** whenever they are ready to crystallize and export the full 6-question note.
+- **Open Discussion & Three Exits**: Pose **1–2 sharp open questions** on the paper's most debatable design choice, then offer three low-pressure exits (never force any):
+  1. keep discussing freely;
+  2. say **"换我讲一遍 / 引导我复述 / 开启反问"** to start the optional **Guided Teach-Back** (Step 1.6) — the user retells the paper and the AI guides;
+  3. say **"整理成笔记 / 导出 Markdown / 导出 wolai 笔记"** to crystallize and export.
 
 ### Step 1.5: Phase 1 Multi-Turn Q&A & Evidence Grounding
 - **Evidence grounding (all modes)**: Anchor claims to exact sections, equations, tables, or figures (`Sec. 3.3`, `Table 1`, `Fig. 2`). Never guess missing numbers on partial inputs.
 - **On-Demand Follow-up Q&A**: Answer follow-ups directly in chat and reuse already-cropped PNGs in `<WorkDir>/<short_name>_assets/`. If a follow-up asks about an **uncropped figure** (e.g., "图 3 的曲线怎么看"), crop that figure on demand, visually check it, and explain directly alongside it.
 - **Wait for explicit finalization**: Still do **NOT** write a finalized `.md` note artifact or `.zip` during Phase 1 follow-ups.
+
+### Step 1.6: Guided Teach-Back (引导复述, Optional — User Opt-In Only)
+Purpose: **learning through telling**, not testing. The user retells the paper in their own words (what problem, core idea, how it works) so the understanding truly sticks. The AI is a **guide**, never an examiner.
+
+- **Trigger (explicit only)**: the user says e.g. `"换我讲一遍"`, `"引导我复述"`, `"开启反问"` (after Stage C / One-Shot, or any time after the reading). Never start it on your own, never in Focused Q&A / Skim mode. Do not treat `"考考我"`-style quiz requests as this mode's default tone; stay guiding.
+- **Three principles (judge the rest freely; do not run a fixed script)**:
+  1. **Hand over the mic, no exam**: open with one relaxed invitation (user may start anywhere: problem / core idea / how it works / what struck them). **Forbidden**: numbered question lists, grading, scoring, right/wrong verdicts, "你漏了…" diagnostics.
+  2. **Complete, don't diagnose**: silently track the storyline (**问题 → 核心思想 → 怎么解决 → 结论/边界**). Accept what the user said, then follow their last sentence to the next link. Where a link is missing or fuzzy, phrase it as *statement + invitation* ("刚才 Fig. 2 层间有个小步骤，你可以顺着按自己的理解接着讲") — prefer no question marks — and say "我们把这一步接上" rather than "你漏了". Give a clue first (a figure, the analogy, a walkthrough step); only when the user says they can't recall, complete it in 2–3 plain sentences.
+  3. **End when the story is told**: stop once the user has connected the main line (usually 2–3 rounds, no hard cap; user may say "跳过 / 导出笔记" anytime). Close by weaving **the user's own wording** into a clean 30–60 second spoken version, then return to the three exits.
+- **Prioritize what the user struggled with in Phase 1** (their follow-up questions) over mechanically covering the summary.
+- **Example tone**:
+  ```text
+  AI：换你来讲讲这篇论文吧。从它想解决的问题，或你印象最深的地方说起都行，不用完整。
+  用户：以前方法长上下文会丢细节，它想把关键信息压缩留下来……具体怎么留我说不清。
+  AI：问题和核心直觉你已经抓准了。“怎么留”这一步，对应 Fig. 2 里层间多出的那个小步骤，你可以顺着按自己的理解接着讲。
+  用户：哦，先给 token 打重要性分，只留高分的，低分的合并。
+  AI：这样主线就通了：长上下文丢细节 → 只留关键信息 → 层间按重要性筛选并合并。这就是你现在能直接讲给别人的版本。
+  ```
+- **No files**: the whole step stays in chat (consistent with Phase 1 rules).
 
 ---
 
@@ -143,6 +165,7 @@ Triggered when the user says `"继续"`, `"讲启发和改法"`, etc.:
    - Audit every follow-up question and deep-dive topic the user raised during Phase 1 (e.g., "详细讲解方法部分", "推导 Eq. X", "展开看消融表/图 3").
    - **Never over-compress user-requested deep dives**: While unasked baseline sections stay concise, any module, equation derivation, layer-by-layer data flow, experimental breakdown, or implementation subtlety that the user explicitly asked to expand MUST be preserved with **full clarity and depth** inside its matching `Q1`–`Q6` section — do **not** squeeze it back into a 2-line summary or dump it only as a terse bullet at the bottom.
    - **Supersede earlier explanations with the version that clicked (no dialogue logs)**: If the same concept was explained multiple times until a later explanation/analogy/concrete example finally clicked for the user, **replace** the earlier confusing explanation instead of keeping both versions as a chat log; when the earlier pass had the formal equations and the later pass had the intuitive analogy/example that clicked, **fuse them cleanly** (intuitive example/analogy first, followed directly by the rigorous math).
+   - **If Guided Teach-Back was used**: fold the points the user only grasped during retelling into the matching `Q1`–`Q6` using the "version that clicked" rule. Add the user's retelling as a short `## 我的复述` section **only if the user asks** (e.g., "把我的复述也放进笔记"); by default it stays out of the note.
 2. **Optional Destination & Original Filename Lookup (Run BEFORE writing when exporting)**:
    - If `<orig_pdf_dir>` is already known and uniquely confirmed, keep it for saving the exported file(s).
    - If `<orig_pdf_dir>` is not yet known and the user asks to finalize/export directly (or when working from a randomly renamed upload whose venue/year was incomplete in Phase 1), run `locate` once **before** writing the final note (pass `--match-file "<uploaded_pdf>"` for fast, exact size + SHA-256 matching, optionally alongside `--arxiv`/`--query` as fallback):

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 390" width="960" height="390" role="img" aria-label="paper-six-questions 两阶段工作流">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 464" width="960" height="464" role="img" aria-label="paper-six-questions 两阶段工作流">
   <defs>
     <style>
       .font { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif; }
@@ -24,10 +24,10 @@
   </defs>
 
   <!-- Outer card background (clean in both GitHub light & dark modes) -->
-  <rect x="4" y="4" width="952" height="382" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <rect x="4" y="4" width="952" height="456" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
 
   <!-- ==================== PHASE 1 CONTAINER ==================== -->
-  <rect x="24" y="24" width="446" height="342" rx="12" fill="#f8faff" stroke="#c7d2fe" stroke-width="1.5"/>
+  <rect x="24" y="24" width="446" height="416" rx="12" fill="#f8faff" stroke="#c7d2fe" stroke-width="1.5"/>
 
   <!-- Phase 1 Header -->
   <rect x="40" y="38" width="64" height="22" rx="11" fill="#4f46e5"/>
@@ -76,20 +76,32 @@
   <text x="58" y="317" class="font card-title">Stage C：Q6 启发改法 + 开放追问</text>
   <text x="58" y="337" class="font card-desc">1–2 条可迁移思路与直接改法，确认完全读懂后再进入定型</text>
 
+  <!-- Arrow 1C -> 1T -->
+  <line x1="247" y1="350" x2="247" y2="366" stroke="#6366f1" stroke-width="1.8" stroke-dasharray="3 2" marker-end="url(#arrow-indigo)"/>
+
+  <!-- Step 1T (optional Guided Teach-Back) -->
+  <g filter="url(#card-shadow)">
+    <rect x="40" y="370" width="414" height="54" rx="8" fill="#ffffff" stroke="#a5b4fc" stroke-width="1.2" stroke-dasharray="4 3"/>
+  </g>
+  <rect x="40" y="370" width="5" height="54" rx="2.5" fill="#818cf8"/>
+  <text x="58" y="391" class="font card-title">可选：引导复述（换我讲一遍）</text>
+  <text x="58" y="411" class="font card-desc">你用自己的话讲论文，AI 只引导补全、不出题；讲通为止</text>
+
   <!-- ==================== BRIDGE ARROW ==================== -->
-  <path d="M 470 195 L 552 195" stroke="#0f766e" stroke-width="2.2" fill="none" marker-end="url(#arrow-bridge)"/>
-  <rect x="476" y="156" width="76" height="28" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
-  <text x="514" y="174" text-anchor="middle" class="font trigger-text">整理 / 导出</text>
-  <text x="514" y="216" text-anchor="middle" class="font phase-sub">手动触发</text>
+  <path d="M 470 232 L 552 232" stroke="#0f766e" stroke-width="2.2" fill="none" marker-end="url(#arrow-bridge)"/>
+  <rect x="476" y="193" width="76" height="28" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="514" y="211" text-anchor="middle" class="font trigger-text">整理 / 导出</text>
+  <text x="514" y="253" text-anchor="middle" class="font phase-sub">手动触发</text>
 
   <!-- ==================== PHASE 2 CONTAINER ==================== -->
-  <rect x="560" y="24" width="376" height="342" rx="12" fill="#f4fdf9" stroke="#a7f3d0" stroke-width="1.5"/>
+  <rect x="560" y="24" width="376" height="416" rx="12" fill="#f4fdf9" stroke="#a7f3d0" stroke-width="1.5"/>
 
   <!-- Phase 2 Header -->
   <rect x="576" y="38" width="64" height="22" rx="11" fill="#059669"/>
   <text x="608" y="53" text-anchor="middle" class="font phase-badge">Phase 2</text>
   <text x="650" y="54" class="font phase-title">读透后定型与双格式导出</text>
 
+  <g transform="translate(0,37)">
   <!-- Step 2S -->
   <g filter="url(#card-shadow)">
     <rect x="576" y="84" width="344" height="66" rx="8" fill="#ffffff" stroke="#a7f3d0" stroke-width="1.2"/>
@@ -121,4 +133,5 @@
   <text x="594" y="292" class="font card-title">3. 校验插图并导出笔记</text>
   <text x="594" y="312" class="font card-desc">默认：便携 Markdown（.md + ./&lt;名&gt;_assets/）</text>
   <text x="594" y="328" class="font card-desc">按需：wolai .zip（零图床一键导入）</text>
+  </g>
 </svg>

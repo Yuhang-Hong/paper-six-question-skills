@@ -116,6 +116,13 @@ Use this template in **Phase 2 (Finalize & Export)**—after the user has finish
 
 ---
 
+## 我的复述（Teach-Back，可选）
+*(Output ONLY if the user went through Guided Teach-Back AND asked to keep it; otherwise omit this section. Use the user's own wording, 3–5 sentences: 问题 → 核心思想 → 怎么解决.)*
+
+> ...
+
+---
+
 ## 延伸追问（Follow-up Hooks）
 > 1. ...
 > 2. ...
