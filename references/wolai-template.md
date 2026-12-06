@@ -10,7 +10,7 @@ Use this template in **Phase 2 (Finalize & Export)**—after the user has finish
 
 - Venue & language rule (**no web search**):
   1. Keep English paper titles strictly in pure English with ASCII parentheses `(...)` — never mix Chinese text or full-width Chinese punctuation into an English title.
-  2. If a formal conference/journal venue and year are visible in the paper (first page, header, or footer), fill them in directly (e.g., `(CVPR 2026)`).
+  2. If a formal conference/journal venue and year are visible in the paper (first page, header, footer, or PDF metadata), fill them in directly (e.g., `(CVPR 2026)`). When a PDF prints only the venue without a year (e.g., CVF Open Access watermarks), an unambiguous venue + year token in a verified original local PDF filename (e.g., `..._CVPR_2026_paper.pdf`) may be used to complete the year — still never search the web or guess from references.
   3. If the paper does not indicate a venue (e.g., arXiv preprint without venue info), **do NOT search the web** — leave it blank as `# <Exact Paper Title> ()` (and leave the venue field blank in the metadata card) for the user to fill in manually.
 
 ## Markdown Structure (Portable GFM: Obsidian / Typora / VS Code / wolai)
@@ -20,7 +20,7 @@ Use this template in **Phase 2 (Finalize & Export)**—after the user has finish
 - **Comprehension First, User-Driven Depth & Anti-Boilerplate Rule**: Keep unasked baseline sections crisp (~800–1200 Chinese characters for a clean baseline skeleton; gloss unfamiliar acronyms on first use; keep Q4–Q6 to 1–2 sharp, paper-specific insights without generic reviewer boilerplate). **Crucially, do NOT enforce a rigid word cap on sections the user explicitly asked to dive deeper into during Phase 1** (e.g., detailed method derivations, layer-by-layer flows, or specific figure/table audits) — preserve those user-driven deep dives in full clarity inside the corresponding `Q1`–`Q6` section. When a concept took multiple explanations to click, keep **only the final version that clicked** (never a raw Q&A transcript), fusing its intuitive analogy/example directly ahead of the formal equations.
 - In the **preview**, use absolute paths inside `<WorkDir>/<short_name>_assets/` (`![caption](/abs/path/to/assets/fig1.png)`).
 - In **portable Markdown export (`export`, default)**, the helper script rewrites image paths to relative `./<short_name>_assets/figX.png` (preventing cross-paper collisions in shared folders, and creating no empty folder when 0 images are referenced).
-- In **wolai `.zip` export (`pack`, on request)**, the helper script rewrites image paths to relative `./assets/figX.png` so wolai uploads them automatically on ZIP import.
+- In **wolai `.zip` export (`pack`, on request)**, the helper script uses the leading `# <Title>` H1 as the in-ZIP `.md` filename (so wolai sets the page title directly to the paper title instead of `<short_name>_paper_note`), strips the duplicate leading H1 from the body, and rewrites image paths to relative `./assets/figX.png` so wolai uploads them automatically on ZIP import.
 
 ```markdown
 # <Exact Paper Title> (<Venue Year>)

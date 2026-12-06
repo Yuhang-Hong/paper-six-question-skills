@@ -37,11 +37,13 @@ This skill follows a **Two-Phase Workflow**:
 > **CRITICAL RULE**: During Phase 1, **DO NOT** write a finalized `<short_name>_paper_note.md` artifact, **DO NOT** create `.zip` files, and **DO NOT** write any files into the user's paper directory. Teach and discuss **directly in chat** so the user truly digests the paper before crystallizing notes. Crop helpful figures on demand into `<WorkDir>/<short_name>_assets/` and reuse already-cropped PNGs without re-cropping.
 
 ### Step 1.1: Determine Title & Venue (No Web Search)
-1. Extract the exact paper title and any printed venue/year directly from the paper (first page, header, or footer). Keep the paper title strictly in its original language (for English papers, keep the entire title line in pure English with ASCII parentheses — never mix Chinese words or full-width Chinese punctuation into an English paper title).
-2. **Do NOT search the web for the venue.** If the paper does not state a formal publication venue (e.g., arXiv preprint with no venue printed), leave the venue blank as `()` so the user can fill it in manually.
-3. Format the title strictly as:
-   - Venue visible in paper: `# <Exact Paper Title> (<Venue Year>)`
-   - Venue not visible in paper: `# <Exact Paper Title> ()`
+1. Extract the exact paper title and any printed venue/year directly from the paper (first page, header, footer, or PDF metadata). Keep the paper title strictly in its original language (for English papers, keep the entire title line in pure English with ASCII parentheses — never mix Chinese words or full-width Chinese punctuation into an English paper title).
+2. **Verified local filename fallback (still no web search or guessing)**: If the PDF prints a venue without a year (common on CVF Open Access watermarks like `This CVPR paper...`) or omits venue/year, and the **original local PDF filename** is already known (or uniquely verified via `locate --match-file` in Phase 2) and explicitly contains an unambiguous venue + year token (e.g., `..._CVPR_2026_paper.pdf`), you may use that filename to complete `(<Venue Year>)`. **Never** search the web or guess the year from references/acknowledgments.
+3. If the paper still does not state a formal publication venue (e.g., arXiv preprint with no venue printed), leave the venue blank as `()` so the user can fill it in manually.
+4. Format the title strictly as:
+   - Venue & year confirmed: `# <Exact Paper Title> (<Venue Year>)`
+   - Venue printed without year (and no verified filename year): `# <Exact Paper Title> (<Venue>)`
+   - Venue not visible: `# <Exact Paper Title> ()`
 
 ### Step 1.2: Choose Reading Mode & Interactive Rhythm
 All Phase 1 modes reply **directly in chat** (no finalized note file yet):
@@ -141,20 +143,20 @@ Triggered when the user says `"继续"`, `"讲启发和改法"`, etc.:
    - Audit every follow-up question and deep-dive topic the user raised during Phase 1 (e.g., "详细讲解方法部分", "推导 Eq. X", "展开看消融表/图 3").
    - **Never over-compress user-requested deep dives**: While unasked baseline sections stay concise, any module, equation derivation, layer-by-layer data flow, experimental breakdown, or implementation subtlety that the user explicitly asked to expand MUST be preserved with **full clarity and depth** inside its matching `Q1`–`Q6` section — do **not** squeeze it back into a 2-line summary or dump it only as a terse bullet at the bottom.
    - **Supersede earlier explanations with the version that clicked (no dialogue logs)**: If the same concept was explained multiple times until a later explanation/analogy/concrete example finally clicked for the user, **replace** the earlier confusing explanation instead of keeping both versions as a chat log; when the earlier pass had the formal equations and the later pass had the intuitive analogy/example that clicked, **fuse them cleanly** (intuitive example/analogy first, followed directly by the rigorous math).
-2. Read [references/wolai-template.md](./references/wolai-template.md) and write `<WorkDir>/<short_name>_paper_note.md` (as a User-Facing Markdown Artifact in Antigravity, or local Markdown in other agents) for the **first time** now:
+2. **Optional Destination & Original Filename Lookup (Run BEFORE writing when exporting)**:
+   - If `<orig_pdf_dir>` is already known and uniquely confirmed, keep it for saving the exported file(s).
+   - If `<orig_pdf_dir>` is not yet known and the user asks to finalize/export directly (or when working from a randomly renamed upload whose venue/year was incomplete in Phase 1), run `locate` once **before** writing the final note (pass `--match-file "<uploaded_pdf>"` for fast, exact size + SHA-256 matching, optionally alongside `--arxiv`/`--query` as fallback):
+     - Exit `0` (single unique verified match): record `<orig_pdf_dir>` for saving the export; if the note's venue/year is still incomplete (e.g., CVF Open Access `(CVPR)` without year) and the verified original filename explicitly includes an unambiguous venue + year (e.g., `*_CVPR_2026_paper.pdf`), complete `(<Venue Year>)` in the H1 title and metadata card.
+     - Exit `4` (`MULTI_MATCH`, multiple verified copies in different directories): **never silently pick a directory** — list the matching directories and ask the user where to save the export (or deliver from `<WorkDir>/scratch/` directly).
+     - Exit `2` / `3` (`NOT_FOUND` / unconfirmed `WEAK_MATCH`): **do not block export or guess a directory** — deliver the exported output directly from `<WorkDir>/scratch/` in chat.
+3. Read [references/wolai-template.md](./references/wolai-template.md) and write `<WorkDir>/<short_name>_paper_note.md` (as a User-Facing Markdown Artifact in Antigravity, or local Markdown in other agents) for the **first time** now:
    - Organize the complete reading cleanly into flat `## Q1`–`## Q6` headings (preserving `Baseline → Delta`, Toy Walkthrough, Symbol Table, `怎么看这张图`, sharp Q4–Q6 insights, and **all user-requested deep dives in full fidelity**);
    - Embed all figures cropped across Phase 1 in `<WorkDir>/<short_name>_assets/` via absolute paths (for preview) so `export` / `pack` rewrites them cleanly;
    - Populate **深度讨论沉淀（Multi-Turn Q&A Synthesis）** with cross-cutting/open-ended Q&A takeaways and brief pointers to where each user-asked deep dive was fully integrated into Q1–Q6;
-   - Confirm the H1 title follows `# <Exact Paper Title> (<Venue Year>)` (or `# <Exact Paper Title> ()` if venue is not in the paper; never search the web; keep English paper titles pure English without Chinese punctuation).
-3. **Preview-First vs. Direct Export**:
+   - Confirm the H1 title follows `# <Exact Paper Title> (<Venue Year>)` (or `(<Venue>)` / `()` if still absent from both the paper and any verified original filename; never search the web; keep English paper titles pure English without Chinese punctuation).
+4. **Preview-First vs. Direct Export**:
    - If the user asks to inspect/review the organized note first (e.g., "把整理的笔记给我看一下", "先整理成笔记预览"), write `<WorkDir>/<short_name>_paper_note.md`, show the synthesized note directly in chat (do **not** force the user to click an artifact just to read it), and **wait for confirmation before exporting**.
-   - If the user asks to finalize/export directly (e.g., "导出笔记", "导出 markdown", "导出 md", "定稿", "定稿打包", "导出 wolai 笔记"), proceed straight to Destination Lookup and Step 2.2.
-4. **Optional Destination Lookup**:
-   - If `<orig_pdf_dir>` is already known and uniquely confirmed, save the exported file(s) there.
-   - If `<orig_pdf_dir>` is not yet known and the user wants the export saved next to the original PDF, run `locate` once (when working from an uploaded copy such as `<ArtifactDir>/.user_uploaded/...`, pass `--match-file "<uploaded_pdf>"` for fast, exact size + SHA-256 matching, optionally alongside `--arxiv`/`--query` as fallback):
-     - Exit `0` (single unique verified match): copy the exported output into `<orig_pdf_dir>`.
-     - Exit `4` (`MULTI_MATCH`, multiple verified copies in different directories): **never silently pick a directory** — list the matching directories and ask the user where to save the export (or deliver from `<WorkDir>/scratch/` directly).
-     - Exit `2` / `3` (`NOT_FOUND` / unconfirmed `WEAK_MATCH`): **do not block export or guess a directory** — deliver the exported output directly from `<WorkDir>/scratch/` in chat.
+   - If the user asks to finalize/export directly (e.g., "导出笔记", "导出 markdown", "导出 md", "定稿", "定稿打包", "导出 wolai 笔记"), proceed straight to Step 2.2.
 
 ### Step 2.2: Export Portable Markdown (Default) or Single wolai `.zip`
 Choose the export format based on the user's request (both `export` and `pack` enforce the same strict image validation: allow only `<WorkDir>/<short_name>_assets` and the note directory, ignore fenced/inline code, support parenthesized/apostrophe/reference-style images, strip leaked local reference paths, convert GitHub alerts to universal blockquotes, and fail loudly if any referenced image is missing or refused):
@@ -171,13 +173,12 @@ Choose the export format based on the user's request (both `export` and `pack` e
      ```
    - If `<orig_pdf_dir>` is known and verified, copy `<WorkDir>/scratch/export/<short_name>_paper_note.md` (and `<WorkDir>/scratch/export/<short_name>_assets/` if created) into `<orig_pdf_dir>/`. *(In sandboxed agents where `<orig_pdf_dir>` is outside the sandbox, run `export` sandboxed first and copy with a single copy command unsandboxed.)* Otherwise keep and link `<WorkDir>/scratch/export/<short_name>_paper_note.md`.
 2. **Format B — Single wolai `.zip` (On Request: `"导出 wolai 笔记"`, `"生成 wolai 笔记"`, `"定稿打包"`, `"打成 zip"`)**:
-   - Run `pack` to rewrite image references to `./assets/` inside a single wolai-importable `.zip`:
+   - Run `pack` (omitting `--note-filename`) so the helper automatically uses the leading `# <Exact Paper Title> (<Venue Year>)` H1 as the in-ZIP `.md` filename (which wolai uses as the page title), strips the duplicate leading H1 from the body, and rewrites image references to `./assets/` inside a single wolai-importable `.zip`:
      ```bash
      python3 "<SKILL_DIR>/scripts/paper_note_helper.py" pack \
        --md "<WorkDir>/<short_name>_paper_note.md" \
        --assets-dir "<WorkDir>/<short_name>_assets" \
-       --out-zip "<WorkDir>/scratch/<short_name>_wolai.zip" \
-       --note-filename "<short_name>_paper_note.md"
+       --out-zip "<WorkDir>/scratch/<short_name>_wolai.zip"
      ```
    - If `<orig_pdf_dir>` is known and verified, copy `<WorkDir>/scratch/<short_name>_wolai.zip` into `<orig_pdf_dir>/<short_name>_wolai.zip`. *(Copy with a single command unsandboxed if outside the sandbox.)* Otherwise keep and link `<WorkDir>/scratch/<short_name>_wolai.zip`.
 3. **No duplicate export clutter**: If the user requests further edits after exporting, update `<WorkDir>/<short_name>_paper_note.md` first and **overwrite the same exported files** (`<short_name>_paper_note.md` + `<short_name>_assets/` or `<short_name>_wolai.zip`)—never create `_v2`, `_v3` duplicates.

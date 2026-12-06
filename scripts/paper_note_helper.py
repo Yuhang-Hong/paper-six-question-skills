@@ -1338,16 +1338,49 @@ def cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def extract_leading_h1(md_text: str) -> tuple[str | None, str]:
+    """Extract the leading ATX H1 heading (# Title) and return (title, body_without_h1).
+
+    Leading blank lines are tolerated; if a leading H1 is found, it and any immediately
+    following blank lines are removed so wolai does not render a duplicate title below
+    the page title derived from the .md filename.
+    """
+    lines = md_text.splitlines(keepends=True)
+    idx = 0
+    while idx < len(lines) and not lines[idx].strip():
+        idx += 1
+    if idx >= len(lines):
+        return None, md_text
+    m = re.match(r"^#[ \t]+(.+?)[ \t]*#*[ \t]*$", lines[idx].rstrip("\r\n"))
+    if not m:
+        return None, md_text
+    title = m.group(1).strip()
+    if not title:
+        return None, md_text
+    after = idx + 1
+    while after < len(lines) and not lines[after].strip():
+        after += 1
+    body = "".join(lines[:idx] + lines[after:])
+    return title, body
+
+
+def title_to_zip_md_filename(title: str) -> str:
+    """Convert an H1 paper title into a safe single-level .md filename inside a wolai ZIP."""
+    cleaned = re.sub(r"[\r\n\x00]+", " ", title)
+    # Path separators inside a ZIP create nested folders and break ./assets/ links in wolai.
+    cleaned = cleaned.replace("/", "-").replace("\\", "-")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip().strip(".")
+    if not cleaned:
+        raise ValueError(f"Cannot derive ZIP filename from H1 title: {title!r}")
+    if not cleaned.lower().endswith(".md"):
+        cleaned += ".md"
+    return cleaned
+
+
 def cmd_pack(args: argparse.Namespace) -> int:
     md_path = pathlib.Path(args.md).expanduser()
     assets_dir = pathlib.Path(args.assets_dir).expanduser() if args.assets_dir else None
     out_zip = pathlib.Path(args.out_zip).expanduser()
-
-    try:
-        note_name = normalize_note_filename(args.note_filename, md_path.name)
-    except ValueError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
-        return 1
 
     md_wolai, files = prepare_portable_markdown(
         md_path=md_path,
@@ -1359,13 +1392,36 @@ def cmd_pack(args: argparse.Namespace) -> int:
     if md_wolai is None:
         return 1
 
+    h1_title, md_without_h1 = extract_leading_h1(md_wolai)
+    keep_h1 = getattr(args, "keep_h1", False)
+
+    try:
+        if args.note_filename:
+            note_name = normalize_note_filename(args.note_filename, md_path.name)
+            if h1_title and not keep_h1:
+                try:
+                    derived_name = title_to_zip_md_filename(h1_title)
+                except ValueError:
+                    derived_name = ""
+                if note_name == derived_name or pathlib.Path(note_name).stem.strip() == h1_title:
+                    md_wolai = md_without_h1
+        elif h1_title:
+            note_name = title_to_zip_md_filename(h1_title)
+            if not keep_h1:
+                md_wolai = md_without_h1
+        else:
+            note_name = normalize_note_filename("", md_path.name)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
     out_zip.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(note_name, md_wolai)
         for name, src in files.items():
             zf.write(src, f"assets/{name}")
 
-    print(f"PACKED: {out_zip} ({out_zip.stat().st_size} bytes, {len(files)} images)")
+    print(f"PACKED: {out_zip} ({out_zip.stat().st_size} bytes, {len(files)} images, entry={note_name!r})")
     return 0
 
 
@@ -1448,7 +1504,16 @@ def main() -> int:
     p_pack.add_argument("--md", required=True)
     p_pack.add_argument("--assets-dir", default="")
     p_pack.add_argument("--out-zip", required=True)
-    p_pack.add_argument("--note-filename", default="")
+    p_pack.add_argument(
+        "--note-filename",
+        default="",
+        help="Optional override for the .md filename inside the ZIP (by default derived from the leading # H1 paper title so wolai uses it as the page title)",
+    )
+    p_pack.add_argument(
+        "--keep-h1",
+        action="store_true",
+        help="Keep the leading # H1 line in the packed Markdown body instead of removing the duplicate page title",
+    )
     p_pack.set_defaults(func=cmd_pack)
 
     args = parser.parse_args()
